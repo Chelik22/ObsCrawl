@@ -35,7 +35,11 @@ fully local, nothing leaves your machine.
 
 RAM: 2.5 to 13 times lower on every task. Speed: faster on most tasks; on
 Wikipedia and GitHub the default mode is a bit slower, and one flag fixes
-it (`fetch --wait 0` on Wikipedia: 2.7 s). Full method and tables:
+it (`fetch --wait 0` on Wikipedia: 2.7 s). Fair footnote: on Habr,
+firecrawl-local also has a browserless static mode, and it fetched that
+page in 1.3 s, because the page is server-rendered. Where content comes
+from JavaScript, a static fetch has nothing to return; that is the case
+ObsCrawl covers at Obscura's RAM price. Full method and tables:
 [BENCHMARKS.md](BENCHMARKS.md).
 
 ## The three questions you will get

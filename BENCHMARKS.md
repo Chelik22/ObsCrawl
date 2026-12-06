@@ -37,6 +37,42 @@ caches. The harness script is in `bench/bench.ps1`; raw results in
 
 ## Results
 
+### Run 3, 2026-12-07: fairness rerun of the contested cases
+
+Two results from run 2 deserved a harder look: Hacker News (was the rate
+limit caused by our own preceding requests?) and Habr (was the firecrawl
+failure a crash or just a heavy page?).
+
+**Hacker News, firecrawl runs FIRST (45 s and 60 s cooldowns before each):**
+
+| Run | Tool | Result |
+|---|---|---|
+| r1 | firecrawl-local + Chrome (first, cooled down) | rate-limit stub again, 264 B |
+| r1 | ObsCrawl | real page, 2.30 s / 43 MB |
+| r2 | firecrawl-local + Chrome (first, cooled down) | real page, 3.07 s / 569 MB |
+| r2 | ObsCrawl | real page, 2.13 s / 43 MB |
+
+Verdict: the rate limit is tied to the Chrome fingerprint, not to our
+request order. Even going first with cooldowns, firecrawl-local got the
+stub on half of its runs (2 of 4 across the session). ObsCrawl delivered
+the real page 4 of 4.
+
+**Habr, three ways:**
+
+| Setup | Result |
+|---|---|
+| firecrawl-local + Chrome, `--timeout 90000` | failed again at ~31 s ("the page did not finish loading in time"); the page never reaches Chrome's load event |
+| firecrawl-local, `--browser never` (no Chromium, static fetch) | success: 1.29 s / 22 MB / 46 KB |
+| ObsCrawl (rendered) | success: 12.43 s / 278 MB / 52 KB |
+
+Verdict: nothing is "broken" on either side. Habr's page never stops
+loading inside Chromium, so firecrawl's rendered mode cannot finish; the
+same page works fine over a static fetch because it is server-rendered.
+For this site firecrawl's browserless mode is the fastest option, and
+ObsCrawl's value here is that its rendered fetch works at all where the
+Chrome-based rendered fetch does not. On JS-only pages a static fetch
+would return no content; that is where the rendered comparison applies.
+
 ### Run 2, 2026-12-07: popular sites, ObsCrawl 0.2.1
 
 Warm runs, both fetches shown (`time = wall to full output`,
@@ -66,9 +102,11 @@ GitHub's gap is navigation cost, not settle time.
 | firecrawl-local + Chrome | 6.68 s | 744 MB |
 
 **Headline:** RAM is 2.5 to 13 times lower on every single task. ObsCrawl
-is faster on Hacker News, Habr, the JS render control, and the crawl; it
-is the only one of the two that could fetch Habr at all. Firecrawl wins
-Wikipedia and GitHub by about a second with default settings.
+is faster on Hacker News, Habr (rendered), the JS render control, and the
+crawl; it is the only one of the two whose rendered fetch could handle
+Habr. Firecrawl wins Wikipedia and GitHub by about a second with default
+settings, and wins Habr if you switch it to static mode, which works
+because the page is server-rendered.
 
 ### Run 1, 2026-12-07: first sweep, ObsCrawl 0.2.0
 
@@ -82,16 +120,11 @@ run 2; per-run logs live in `bench/out/`.
 
 ## Notes and caveats
 
-- **Habr is the reliability headline.** firecrawl-local + Chrome hit its
-  30 s timeout on both Habr runs (exit 1, no output, 1.0–1.1 GB peak).
-  ObsCrawl fetched the real 52 KB feed twice (10.4 s, 13.1 s). Whatever the
-  cause (Chromium navigation cost on a heavy page), the practical result
-  stands: one tool delivered, the other did not.
-- **Hacker News rate-limits the Chrome fingerprint.** Every firecrawl-local
-  HN run in both sweeps (five of five) received the 264-byte "Sorry, we're
-  not able to serve your requests this quickly" stub, including runs
-  minutes apart. ObsCrawl's own runs were never limited. Its HN row is
-  therefore the cost of loading a stub, not a real page.
+- **Habr and HN were re-verified in run 3** (see above): the HN rate limit
+  follows the Chrome fingerprint even when firecrawl-local runs first with
+  cooldowns, and Habr's failure mode is Chromium never reaching the page's
+  load event, while the same site fetches fine in firecrawl's browserless
+  static mode because the page is server-rendered.
 - **Reddit was dropped after run 1.** old.reddit.com served walls to both
   tools (a tracking-pixel stub to ObsCrawl, a login page to Chrome), so
   there was nothing to compare. Which fingerprint a site accepts is an

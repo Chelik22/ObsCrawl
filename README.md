@@ -25,6 +25,10 @@ And this is measured, not promised. Real sites, Windows 11 desktop,
 | Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
 | Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
 
+Fairness note: firecrawl-local also has a browserless static mode, and it
+fetched Habr in 1.3 s, because the page is server-rendered. Pages that
+need JavaScript rendering are where the numbers above apply.
+
 ObsCrawl has no network stack of its own: every request goes through the
 obscura binary, so transport, SSRF protection and stealth mode are the
 engine's. Inspired by Firecrawl, not affiliated; "Firecrawl" is a
