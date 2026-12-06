@@ -115,9 +115,10 @@ pub fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
     })
 }
 
-/// `obscura fetch <url> --dump <dump>` with optional User-Agent override and
-/// CSS selector narrowing; stderr tail is attached to errors so engine
-/// refusals are readable.
+/// `obscura fetch <url> --dump <dump>` with optional User-Agent override,
+/// CSS selector narrowing, and fixed post-load settle (`--wait`); stderr
+/// tail is attached to errors so engine refusals are readable.
+/// `wait_secs = None` keeps the engine's adaptive settle (up to 5 s).
 pub fn fetch_page(
     engine: &PathBuf,
     url: &str,
@@ -126,6 +127,7 @@ pub fn fetch_page(
     stealth: bool,
     user_agent: Option<&str>,
     selector: Option<&str>,
+    wait_secs: Option<u64>,
 ) -> Result<String> {
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
@@ -141,6 +143,9 @@ pub fn fetch_page(
     if let Some(sel) = selector {
         cmd.args(["--selector", sel]);
     }
+    if let Some(wait) = wait_secs {
+        cmd.args(["--wait", &wait.to_string()]);
+    }
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
@@ -152,7 +157,7 @@ pub fn fetch_page(
 }
 
 /// `obscura fetch <url> --dump <dump>` with default identity — the common
-/// path used by crawl and map.
+/// path used by map.
 pub fn fetch_dump(
     engine: &PathBuf,
     url: &str,
@@ -160,7 +165,7 @@ pub fn fetch_dump(
     timeout_secs: u64,
     stealth: bool,
 ) -> Result<String> {
-    fetch_page(engine, url, dump, timeout_secs, stealth, None, None)
+    fetch_page(engine, url, dump, timeout_secs, stealth, None, None, None)
 }
 
 /// A raw body through the engine — used for robots.txt and sitemaps.

@@ -118,6 +118,7 @@ fn tool_specs() -> Value {
                     "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "assets", "original"], "default": "markdown" },
                     "selector": { "type": "string", "description": "CSS selector to narrow the dump (e.g. `article`)" },
                     "user_agent": { "type": "string" },
+                    "wait": { "type": "integer", "description": "Fixed post-load settle, seconds. Omit for adaptive (up to 5 s); lower is faster" },
                     "timeout": { "type": "integer", "description": "Seconds", "default": 45 },
                     "stealth": { "type": "boolean", "default": false },
                     "raw": { "type": "boolean", "description": "Skip Markdown cleanup", "default": false }
@@ -150,6 +151,8 @@ fn tool_specs() -> Value {
                     "out_dir": { "type": "string", "description": "Output directory (default: temp obscrawl-mcp-crawl)" },
                     "limit": { "type": "integer", "default": 20 },
                     "max_depth": { "type": "integer", "default": 2 },
+                    "concurrency": { "type": "integer", "default": 6 },
+                    "wait": { "type": "integer", "description": "Fixed post-load settle per fetch, seconds. Omit for adaptive (returns when quiet, up to 5 s)" },
                     "include": { "type": "string", "description": "Regex a URL must match" },
                     "exclude": { "type": "string", "description": "Regex a URL must not match" },
                     "entire_domain": { "type": "boolean", "default": false },
@@ -256,6 +259,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 stealth,
                 ua.as_deref(),
                 arg_str(args, "selector").as_deref(),
+                args.get("wait").and_then(Value::as_u64),
             )?;
             if format == "markdown" && !arg_bool(args, "raw") {
                 let base = url::Url::parse(&url).context("fetch: url does not parse")?;
@@ -276,7 +280,16 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             let mut out = String::new();
             for item in urls {
                 let url = item.as_str().context("scrape: urls items must be strings")?;
-                let body = engine::fetch_page(&engine, url, &format, timeout, stealth, ua.as_deref(), None)?;
+                let body = engine::fetch_page(
+                    &engine,
+                    url,
+                    &format,
+                    timeout,
+                    stealth,
+                    ua.as_deref(),
+                    None,
+                    args.get("wait").and_then(Value::as_u64),
+                )?;
                 out.push_str(&format!("## {url}\n\n{}\n\n", body.trim()));
             }
             Ok(out)
@@ -297,7 +310,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             let opts = CrawlOptions {
                 limit: arg_usize(args, "limit").unwrap_or(20),
                 max_depth: arg_usize(args, "max_depth").unwrap_or(2),
-                concurrency: 4,
+                concurrency: arg_usize(args, "concurrency").unwrap_or(6),
                 delay_ms: 250,
                 include,
                 exclude,
@@ -307,6 +320,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 ignore_robots: arg_bool(args, "ignore_robots"),
                 out_dir: out_dir.clone(),
                 user_agent: ua,
+                wait_secs: args.get("wait").and_then(Value::as_u64),
             };
             crawl::run(&engine, &url, &opts)?;
             Ok(format!(

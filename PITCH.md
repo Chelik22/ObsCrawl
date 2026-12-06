@@ -4,61 +4,72 @@
 
 ## One-liner
 
-**ObsCrawl turns websites into clean Markdown for AI — crawling, actions,
-screenshots, and an MCP server — on a 2 MB Rust binary over an ultra-light
-headless browser. No Chrome, no cloud, no accounts. MIT.**
+ObsCrawl runs Firecrawl-style crawling on the Obscura browser. You get the
+features of Firecrawl at the RAM price of Obscura.
 
-## Elevator (30 seconds)
+## The story (30 seconds)
 
-ObsCrawl is a Firecrawl-style CLI for AI agents: give it a URL, get clean
-Markdown. Give it a site, get one Markdown file per page plus an index.
-It renders JavaScript — but not through Chrome: everything runs on the
-Obscura engine (Rust + embedded V8), which idles at tens of megabytes, not
-hundreds. Agents can drive it directly over MCP (fetch, scrape, crawl, map,
-screenshot, act), including in-page actions like clicking a cookie banner
-or scrolling a lazy list, with a screenshot of the result. Nothing leaves
-your machine, and the whole thing is MIT-licensed original code.
+The Obscura browser is fast and light. It renders JavaScript, it uses tens
+of MB, and it ships four commands: fetch, scrape, serve, mcp. That is all
+it does. No site crawling, no robots.txt, no sitemaps, no Markdown cleanup.
+
+Firecrawl has the features people actually want. Site crawling, URL
+mapping, Markdown output, screenshots, agent tools. The speed is fine too.
+But the price is Chromium, and Chromium takes 550 MB of RAM and more per
+run.
+
+ObsCrawl takes the Firecrawl feature set and runs it on Obscura. You get
+the features, you skip the Chromium bill. One 2 MB binary, MIT license,
+fully local, nothing leaves your machine.
+
+## Proof (benchmarks, Windows 11, 2026-12-07)
+
+| Task | ObsCrawl | firecrawl-local + Chrome |
+|---|---|---|
+| Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
+| Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
+| Fetch Wikipedia | 4.5 s, 115 MB | 3.1 s, 613 MB |
+| Fetch GitHub Trending | 4.5 s, 129 MB | 3.5 s, 663 MB |
+| Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
+| Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
+
+RAM: 2.5 to 13 times lower on every task. Speed: faster on most tasks; on
+Wikipedia and GitHub the default mode is a bit slower, and one flag fixes
+it (`fetch --wait 0` on Wikipedia: 2.7 s). Full method and tables:
+[BENCHMARKS.md](BENCHMARKS.md).
 
 ## The three questions you will get
 
-**"There's already Firecrawl — why this?"**
-Firecrawl is AGPL and its local build still reaches for Chrome and for its
-cloud (search, blocked-page fallback). ObsCrawl is MIT original code, runs
-on the Obscura engine with no Chrome at all, and has zero cloud calls —
-nothing leaves the machine. Use Firecrawl when you want its ecosystem; use
-ObsCrawl when you want a lean, embeddable, fully-local crawler.
+**"There is already Firecrawl. Why this?"**
+Firecrawl is AGPL, and by default it runs its features on Chromium, which
+costs 550 to 1100 MB per task in our runs. ObsCrawl is MIT, runs the same
+kind of features on Obscura at 43 to 280 MB, and makes zero cloud calls.
+Use Firecrawl when you want its ecosystem. Use ObsCrawl when you want the
+features without the Chromium bill.
 
-**"Why not just curl / requests?"**
-curl doesn't render JavaScript and gives you raw HTML, not clean Markdown.
-ObsCrawl renders pages in a real browser engine and returns LLM-ready
-Markdown, respects robots.txt, reads sitemaps, and can crawl a whole site
-with politeness delays — one command each.
+**"Why not curl or requests?"**
+curl does not render JavaScript and gives you raw HTML. ObsCrawl renders
+pages in a real browser engine and returns clean Markdown, respects
+robots.txt, reads sitemaps and crawls sites with politeness delays. Each
+of those is one command.
 
-**"Why not just use Obscura directly?"**
-Obscura is the motor: fetch, scrape, serve. ObsCrawl is the autopilot on
-top: crawl queues with depth and filters, robots.txt, sitemap mapping,
-Markdown cleanup, per-page files with an index, screenshots, in-page
-actions, and an MCP server — the parts that make it a tool rather than a
-primitive.
+**"Why not Obscura alone?"**
+Because Obscura stops at four commands: fetch, scrape, serve, mcp. There
+is no crawl queue, no robots.txt handling, no sitemap reading, no Markdown
+cleanup, no index.json, no actions, no MCP tool surface. That missing
+layer is exactly what ObsCrawl adds.
 
-## Proof in one screen
+## One screen of proof
 
 ```bash
-obscrawl fetch https://quotes.toscrape.com/js/          # JS page → Markdown
-obscrawl crawl https://quotes.toscrape.com --limit 50   # site → files + index.json
+obscrawl fetch https://quotes.toscrape.com/js/          # JS page to Markdown
+obscrawl crawl https://quotes.toscrape.com --limit 50   # site to files + index.json
 obscrawl act https://example.com --action "click:#consent" \
   --action "wait:500" --action "scroll:bottom" \
   --screenshot after.png                                # interactions + PNG
 obscrawl mcp                                            # agent tools over stdio
 ```
 
-- Release binary: ~2 MB, `cargo install`-able
-- Engine RAM: tens of MB (vs hundreds for Chrome)
-- Tests: `cargo test`, CI on Linux and Windows
-- License: MIT; engine: Obscura (Apache-2.0), wrapped as a binary, not
-  modified
-
-## Positioning line for the README badge row
-
-*Firecrawl-style crawling on the Obscura engine — inspired by Firecrawl,
-not affiliated; built for AI agents, fully local, MIT.*
+Release binary ~2 MB, `cargo install`-able. Tests: `cargo test`, CI on
+Linux and Windows. License MIT. Engine: Obscura (Apache-2.0), used as a
+binary, not modified.

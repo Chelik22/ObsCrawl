@@ -84,8 +84,37 @@ pub fn cleanup_markdown(md: &str, base: &url::Url) -> String {
     format!("{}\n", out.trim())
 }
 
+/// Extract http(s) links from a Markdown document's `](url)` targets.
+/// Markdown images `![alt](url)` are skipped (not frontier URLs).
+/// Used by the crawler to build the frontier from the same dump it already
+/// fetched for content, instead of a second engine call.
+pub fn parse_markdown_links(md: &str, base: &url::Url) -> Vec<String> {
+    let re = Regex::new(r"(!?)\[[^\]]*\]\(([^)\s]+)[^)]*\)").expect("static regex");
+    let mut out = Vec::new();
+    for cap in re.captures_iter(md) {
+        if cap.get(1).map(|m| m.as_str()) == Some("!") {
+            continue; // image, not a link
+        }
+        let target = cap.get(2).map(|m| m.as_str()).unwrap_or("");
+        if target.starts_with('#') {
+            continue; // on-page anchor, not a frontier URL
+        }
+        let resolved = if target.starts_with("http://") || target.starts_with("https://") {
+            Some(target.to_string())
+        } else {
+            base.join(target).ok().map(|u| u.to_string())
+        };
+        if let Some(u) = resolved {
+            if u.starts_with("http://") || u.starts_with("https://") {
+                out.push(u);
+            }
+        }
+    }
+    out
+}
+
 /// Parse `--dump links` output: lines of `URL<TAB>anchor text`.
-/// Returns absolute http(s) URLs only.
+#[allow(dead_code)] // tab-dump path kept for the engine's raw links dump consumers
 pub fn parse_links(dump: &str, base: &url::Url) -> Vec<String> {
     let mut out = Vec::new();
     for line in dump.lines() {
@@ -149,6 +178,7 @@ pub fn normalize_for_visit(raw: &str) -> Option<String> {
 }
 
 /// Parse `--dump links` through scope/normalization for the crawler frontier.
+#[allow(dead_code)] // superseded by parse_markdown_links for crawl; kept for tab-dump use
 pub fn frontier_links(dump: &str, base: &url::Url, start: &url::Url, entire_domain: bool) -> Vec<String> {
     parse_links(dump, base)
         .into_iter()
@@ -210,5 +240,13 @@ mod tests {
     fn sitemap_locs_extracts_and_trims() {
         let xml = "<urlset><url><loc> https://a.dev/ </loc></url><url><loc>https://b.dev/</loc></url></urlset>";
         assert_eq!(parse_sitemap_locs(xml), vec!["https://a.dev/", "https://b.dev/"]);
+    }
+
+    #[test]
+    fn markdown_links_extract_and_resolve() {
+        let base = url::Url::parse("https://example.com/docs/").unwrap();
+        let md = "# T\n[rel](/login) ![img](/x.png) [abs](https://x.dev/a) [ref](#foot)\n";
+        let links = parse_markdown_links(md, &base);
+        assert_eq!(links, vec!["https://example.com/login", "https://x.dev/a"]);
     }
 }

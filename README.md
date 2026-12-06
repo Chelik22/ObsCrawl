@@ -2,28 +2,33 @@
 
 *Read this in Russian: [README.ru.md](README.ru.md)*
 
-Firecrawl-style crawling on the Obscura engine.
+The Obscura browser is fast and light. It renders JavaScript with an
+embedded V8, it uses tens of MB instead of hundreds, and it ships exactly
+four commands: fetch, scrape, serve, mcp. No crawl queues, no robots.txt,
+no sitemaps, no Markdown cleanup.
 
-ObsCrawl is a single Rust CLI that turns websites into clean Markdown — one
-page or a whole site — by driving the
-[Obscura](https://github.com/h4ckf0r0day/obscura) headless browser
-(Rust + embedded V8, speaks CDP). It has **no network stack of its own**:
-every byte on the wire goes through the engine binary, so transport
-behaviour, SSRF protection, and stealth mode are Obscura's, not ours.
+Firecrawl has those features. Good ones, and the speed is decent. But they
+run on Chromium, and Chromium costs 550 MB of RAM and more per run.
 
-Inspired by [Firecrawl](https://github.com/firecrawl/firecrawl)'s command
-surface. Not affiliated with or endorsed by Firecrawl; "Firecrawl" is a
+ObsCrawl combines the best of both. You get Firecrawl-style features
+(fetch, scrape, crawl, map, screenshots, in-page actions, an MCP server)
+on top of the Obscura engine. The features stay, the RAM bill goes away.
+One 2 MB binary. MIT. Nothing leaves your machine.
+
+And this is measured, not promised. Real sites, Windows 11 desktop,
+2026-12-07 (full method and tables in [BENCHMARKS.md](BENCHMARKS.md)):
+
+| Task | ObsCrawl | firecrawl-local + Chrome |
+|---|---|---|
+| Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
+| Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
+| Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
+| Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
+
+ObsCrawl has no network stack of its own: every request goes through the
+obscura binary, so transport, SSRF protection and stealth mode are the
+engine's. Inspired by Firecrawl, not affiliated; "Firecrawl" is a
 trademark of its owner.
-
-## Why
-
-- JavaScript-heavy pages come back as clean Markdown — the engine renders
-  them with V8 before conversion.
-- One binary covers both the scraping workflows (fetch, scrape, crawl, map)
-  and the browser features the engine already has (screenshots, stealth).
-- The CLI is a thin orchestrator — crawl frontier, robots.txt, sitemaps,
-  politeness delays — while all I/O stays in the engine. That keeps the
-  dependency tree small and the release binary tiny.
 
 ## Install
 
@@ -72,9 +77,9 @@ obscrawl screenshot https://example.com -o page.png
 
 | Command | What it does | Notable flags |
 |---|---|---|
-| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original`, `--selector <css>`, `--eval <js>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original`, `--selector <css>`, `--eval <js>`, `--wait <s>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
-| `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json`, one engine call per page | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--wait <s>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | URL inventory from sitemap.xml (incl. sitemap index) + homepage links | `--limit`, `--search <text>`, `--timeout <s>` |
 | `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Scripted in-page actions, then optional screenshot | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
@@ -119,6 +124,12 @@ path — the agent gets the page state after the interactions.
   Progress goes to stderr, files go to disk, so the stream stays pipeable.
   Failed pages are skipped with a `[skip]` line; the crawl only fails hard
   if nothing at all could be saved.
+- **Throughput.** One engine call per page: the next-hop links are taken
+  from the page's own Markdown, so the engine spawns once per page, not
+  twice. Links that exist only in JS-built navigation won't be seen —
+  `obscrawl map` (sitemap + homepage) is the completeness tool.
+  `--wait 0..2` trades render patience for speed; the default (adaptive)
+  returns as soon as the page goes quiet.
 
 ## Using ObsCrawl's engine inside firecrawl-local
 

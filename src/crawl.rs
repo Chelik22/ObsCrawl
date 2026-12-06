@@ -1,7 +1,9 @@
 //! `obscrawl crawl` — breadth-first site traversal on top of engine fetches.
 //!
-//! One Markdown dump and one links dump per page (two engine calls), a
-//! depth-limited frontier, robots.txt compliance, and per-host politeness.
+//! One Markdown dump per page: content and the link frontier come from the
+//! same dump (links are extracted from the cleaned Markdown, where they are
+//! already absolute). One engine spawn per page, depth-limited frontier,
+//! robots.txt compliance, per-host politeness.
 //! Scope semantics mirror firecrawl-local: stay under the start path by
 //! default, widen to the whole host with `--entire-domain`.
 
@@ -29,6 +31,10 @@ pub struct CrawlOptions {
     pub timeout_secs: u64,
     pub ignore_robots: bool,
     pub user_agent: Option<String>,
+    /// Fixed post-load settle per fetch, seconds. `None` = engine's adaptive
+    /// settle (returns when the page goes quiet, capped at 5 s) — the safe
+    /// default; a fixed value trades patience for crawl throughput.
+    pub wait_secs: Option<u64>,
     pub out_dir: PathBuf,
 }
 
@@ -184,20 +190,13 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                             opts.stealth,
                             opts.user_agent.as_deref(),
                             None,
-                        )?;
-                        let links = engine::fetch_page(
-                            engine,
-                            &url_str,
-                            "links",
-                            opts.timeout_secs,
-                            opts.stealth,
-                            opts.user_agent.as_deref(),
-                            None,
+                            opts.wait_secs,
                         )?;
 
+                        let cleaned = util::cleanup_markdown(&markdown, &parsed);
                         let slug = util::slugify(&parsed);
                         let file_path = util::unique_path(&opts.out_dir, &slug, "md");
-                        std::fs::write(&file_path, util::cleanup_markdown(&markdown, &parsed))
+                        std::fs::write(&file_path, &cleaned)
                             .with_context(|| format!("writing {}", file_path.display()))?;
 
                         let record = PageRecord {
@@ -208,8 +207,14 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 .unwrap_or_default(),
                             depth,
                         };
-                        let children =
-                            util::frontier_links(&links, &parsed, &start, opts.entire_domain);
+                        let children = util::parse_markdown_links(&cleaned, &parsed)
+                            .into_iter()
+                            .filter_map(|raw| util::normalize_for_visit(&raw))
+                            .filter(|normalized| match url::Url::parse(normalized) {
+                                Ok(child) => util::in_scope(&child, &start, opts.entire_domain),
+                                Err(_) => false,
+                            })
+                            .collect();
                         Ok((record, children))
                     })
                 })

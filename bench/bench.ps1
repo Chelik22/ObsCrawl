@@ -13,9 +13,9 @@ $fcl  = Join-Path $env:USERPROFILE '.cargo\bin\firecrawl-local.exe'
 
 $sites = @(
     @{ key = 'hn';         url = 'https://news.ycombinator.com/news' }
-    @{ key = 'reddit';     url = 'https://old.reddit.com/r/rust/' }
-    @{ key = 'lobsters';   url = 'https://lobste.rs/' }
     @{ key = 'wikipedia';  url = 'https://en.wikipedia.org/wiki/Web_scraping' }
+    @{ key = 'habr';       url = 'https://habr.com/ru/feed/' }
+    @{ key = 'github';     url = 'https://github.com/trending' }
     @{ key = 'js_control'; url = 'https://quotes.toscrape.com/js/' }
 )
 
@@ -34,6 +34,7 @@ function Measure-Run {
     $p = Start-Process -FilePath $Exe -ArgumentList $ArgList `
         -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile `
         -PassThru -NoNewWindow
+    $null = $p.Handle  # cache the handle so ExitCode survives process exit
     while (-not $p.HasExited) {
         Start-Sleep -Milliseconds 200
         $now = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {

@@ -14,6 +14,7 @@ pub struct FetchArgs {
     pub eval: Option<String>,
     pub selector: Option<String>,
     pub user_agent: Option<String>,
+    pub wait_secs: Option<u64>,
     pub timeout_secs: u64,
     pub stealth: bool,
     pub output: Option<PathBuf>,
@@ -48,6 +49,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             args.stealth,
             args.user_agent.as_deref(),
             args.selector.as_deref(),
+            args.wait_secs,
         )?
     };
 

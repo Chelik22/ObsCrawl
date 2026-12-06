@@ -6,6 +6,42 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.2.1 — 2026-12-07
+
+Crawl-throughput release: profiling v0.2.0 against firecrawl-local+Chrome
+showed engine-spawn overhead dominating crawl time (two spawns per page).
+
+### Changed
+
+- **Single-call crawl.** The link frontier is now extracted from each
+  page's cleaned Markdown (links are already absolute there; `![alt](url)`
+  images and `#anchors` are skipped) instead of a second `links` engine
+  call. One engine spawn per page instead of two: a 5-page crawl of
+  quotes.toscrape.com dropped from 9.2 s to ~6.0 s (firecrawl-local+Chrome:
+  7.0–7.5 s), with proportionally lower RAM. Supersedes the 0.1.0
+  two-call decision. Revisit again if Markdown-only frontiers prove too
+  narrow: links that exist only in JS-built navigation are not in the
+  dump (sitemap `map` still covers those sites).
+- Crawl default concurrency 4 → 6.
+
+### Added
+
+- `--wait <s>` on `fetch` — fixed post-load settle override. Default stays
+  the engine's adaptive settle (returns when the page goes quiet, up to
+  5 s), which measured fastest on already-fast pages; a fixed 0–1 s wins
+  on heavy pages (Wikipedia fetch: 4.5 s → 2.7 s at `--wait 0`, same
+  content on the test pages).
+
+### Decisions
+
+- No fixed wait by default anywhere: adaptive returns early on quiet pages
+  and beat every fixed value we measured on fast sites; the flag exists for
+  heavy pages and throughput tuning of `crawl` (`crawl --wait 0` is the
+  documented fast-and-loose mode).
+- Frontier from Markdown loses JS-only navigation links by design; `map`
+  (sitemap + homepage) is the completeness tool, `crawl` is the throughput
+  tool.
+
 ## 0.2.0 — 2026-12-07
 
 The agent-facing release: ObsCrawl becomes drivable by AI tools, not just

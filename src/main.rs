@@ -52,6 +52,10 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Fixed post-load settle in seconds (default: adaptive, up to 5 s).
+        /// Lower = faster; 0 hands back right after page load.
+        #[arg(long)]
+        wait: Option<u64>,
         /// Per-page navigation timeout in seconds
         #[arg(long, default_value_t = 45)]
         timeout: u64,
@@ -93,11 +97,16 @@ enum Commands {
         /// Maximum link depth from the start URL
         #[arg(long, default_value_t = 3)]
         max_depth: usize,
-        #[arg(long, default_value_t = 4)]
+        #[arg(long, default_value_t = 6)]
         concurrency: usize,
         /// Politeness pause per page, milliseconds
         #[arg(long, default_value_t = 250)]
         delay: u64,
+        /// Fixed post-load settle per fetch, seconds. Default: adaptive
+        /// (engine returns when the page goes quiet, up to 5 s cap). A fixed
+        /// 0-1 trades fidelity for crawl throughput.
+        #[arg(long)]
+        wait: Option<u64>,
         /// Output directory for pages and index.json
         #[arg(long, default_value = "obscrawl-out")]
         out: PathBuf,
@@ -180,6 +189,7 @@ fn main() -> anyhow::Result<()> {
             eval,
             selector,
             user_agent,
+            wait,
             timeout,
             stealth,
             output,
@@ -192,6 +202,7 @@ fn main() -> anyhow::Result<()> {
                 eval,
                 selector,
                 user_agent,
+                wait_secs: wait,
                 timeout_secs: timeout,
                 stealth,
                 output,
@@ -224,6 +235,7 @@ fn main() -> anyhow::Result<()> {
             max_depth,
             concurrency,
             delay,
+            wait,
             out,
             include,
             exclude,
@@ -260,6 +272,7 @@ fn main() -> anyhow::Result<()> {
                     timeout_secs: timeout,
                     ignore_robots,
                     user_agent,
+                    wait_secs: wait,
                     out_dir: out,
                 },
             )
