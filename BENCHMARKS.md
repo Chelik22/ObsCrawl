@@ -33,7 +33,53 @@ caches. The harness script is in `bench/bench.ps1`; raw results in
 
 ## Results
 
-(placeholder — filled from bench/results.csv)
+2026-12-07, warm runs, both fetches of each pair shown
+(`time = wall to full Markdown on disk`, `peak = max summed working set`).
+
+**Fetch, one page:**
+
+| Site | ObsCrawl time | Firecrawl+Chrome time | ObsCrawl peak RAM | Firecrawl peak RAM |
+|---|---|---|---|---|
+| Hacker News front | **2.11 s / 2.11 s** | 3.25 s (2 rate-limited runs discarded) | **43 MB** | 570 MB |
+| lobste.rs | **2.35 s / 2.59 s** | 3.05 s / 3.08 s | **50 MB** | 574 MB |
+| Wikipedia "Web scraping" | 4.68 s / 4.92 s | **3.26 s / 3.30 s** | **117 MB** | 608 MB |
+| quotes.toscrape.com/js/ (JS render) | **2.37 s / 2.37 s** | 3.88 s / 3.93 s | **43 MB** | 572 MB |
+| old.reddit.com/r/rust (anti-bot wall, see notes) | 7.59 s / 7.89 s | 6.39 s / 6.52 s | **120 MB** | 913 MB |
+
+**Crawl, `quotes.toscrape.com --limit 5` (5 pages saved by both):**
+
+| Tool | Time | Peak RAM |
+|---|---|---|
+| ObsCrawl | 9.19 s | **156 MB** |
+| Firecrawl+Chrome | **7.50 s** | 750 MB |
+
+**Headline:** comparable speed (ObsCrawl ahead on 3 of 4 cleanly-delivered
+pages, behind on Wikipedia), and peak RAM **5–13× lower** for ObsCrawl
+(43–156 MB vs 550–913 MB). After every run both tools exited fully
+(idle = 0, no lingering processes).
+
+## Notes and caveats
+
+- **HN rate-limit.** firecrawl-local's first two HN runs (and one redo)
+  received Hacker News's rate-limit page (264 B: "Sorry, we're not able to
+  serve your requests this quickly") because ObsCrawl had just fetched the
+  same page twice. The table's firecrawl HN row is the cooled-down rerun
+  that returned the real 13.8 KB page. ObsCrawl's own two runs were not
+  limited.
+- **Reddit is a bot-wall exhibit, not a content benchmark.** Both tools
+  received walls instead of content: ObsCrawl got a tracking-pixel stub
+  (84 B), Chrome got old.reddit's login-required page. Speed and RAM are
+  still real measurements of loading those walls; neither tool "won"
+  content. Which fingerprint a site accepts is an engine property, and it
+  changes site by site.
+- **Wikipedia is where Firecrawl was faster** (3.3 s vs 4.7 s): Obscura's
+  adaptive settle waits up to 5 s for the page to go quiet, and Wikipedia
+  keeps loading resources. This is tunable (`--wait`), not a hard ceiling.
+- The `ok`/`exit` columns in the raw `results.csv` are an artifact of the
+  harness (PowerShell drops `ExitCode` without a cached process handle).
+  Every run was verified instead by its stderr tail and output file:
+  all listed fetches saved real Markdown except the HN rate-limited runs
+  and the Reddit walls, which are called out above.
 
 ## Reading the numbers
 
