@@ -1,0 +1,270 @@
+//! ObsCrawl — Firecrawl-style site crawling on the Obscura engine.
+//!
+//! One command surface for both worlds: scraping workflows (fetch, scrape,
+//! crawl, map) and the engine's native browser features (screenshot, stealth)
+//! stay in one list, driven by one binary.
+
+mod crawl;
+mod engine;
+mod fetch;
+mod map;
+mod scrape;
+mod util;
+
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(
+    name = "obscrawl",
+    version,
+    about = "Firecrawl-style site crawling on the Obscura engine",
+    long_about = "ObsCrawl drives the Obscura headless browser (Rust + V8, CDP) to fetch, \
+                  scrape, crawl and map websites into clean Markdown — one unified command \
+                  list for scraping workflows and the engine's native browser features. \
+                  All network traffic goes through the Obscura engine."
+)]
+struct Cli {
+    /// Path to the obscura binary (overrides OBSCURA_BIN and auto-discovery)
+    #[arg(long, short = 'e', global = true, value_name = "PATH")]
+    engine: Option<String>,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Fetch one URL and print/save a dump (markdown is cleaned up)
+    Fetch {
+        url: String,
+        /// markdown | html | text | links | assets | original
+        #[arg(long, default_value = "markdown")]
+        format: String,
+        /// JavaScript expression to evaluate instead of a dump
+        #[arg(long)]
+        eval: Option<String>,
+        /// Per-page navigation timeout in seconds
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        /// Engine stealth mode (anti-detection; stealth build required)
+        #[arg(long)]
+        stealth: bool,
+        /// Write to a file instead of stdout
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Skip Markdown cleanup (keep the engine's raw dump)
+        #[arg(long)]
+        raw: bool,
+    },
+    /// Scrape many URLs in parallel (engine workers)
+    Scrape {
+        #[arg(required = true)]
+        urls: Vec<String>,
+        #[arg(long, default_value_t = 10)]
+        concurrency: usize,
+        /// json | text
+        #[arg(long, default_value = "json")]
+        format: String,
+        #[arg(long)]
+        eval: Option<String>,
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+    },
+    /// Crawl a site: one Markdown file per page plus index.json
+    Crawl {
+        url: String,
+        /// Stop after this many pages
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+        /// Maximum link depth from the start URL
+        #[arg(long, default_value_t = 3)]
+        max_depth: usize,
+        #[arg(long, default_value_t = 4)]
+        concurrency: usize,
+        /// Politeness pause per page, milliseconds
+        #[arg(long, default_value_t = 250)]
+        delay: u64,
+        /// Output directory for pages and index.json
+        #[arg(long, default_value = "obscrawl-out")]
+        out: PathBuf,
+        /// Keep only URLs matching this regex
+        #[arg(long)]
+        include: Option<String>,
+        /// Drop URLs matching this regex
+        #[arg(long)]
+        exclude: Option<String>,
+        /// Follow links anywhere on the start host, not just under the start path
+        #[arg(long)]
+        entire_domain: bool,
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+        /// Crawl without reading robots.txt (you take responsibility)
+        #[arg(long)]
+        ignore_robots: bool,
+    },
+    /// List a site's URLs from sitemap.xml and the homepage
+    Map {
+        url: String,
+        #[arg(long, default_value_t = 500)]
+        limit: usize,
+        /// Keep only URLs containing this text (case-insensitive)
+        #[arg(long)]
+        search: Option<String>,
+        #[arg(long, default_value_t = 30)]
+        timeout: u64,
+    },
+    /// Capture a full-page screenshot
+    Screenshot {
+        url: String,
+        /// Output PNG path
+        #[arg(long, short = 'o', default_value = "screenshot.png")]
+        output: PathBuf,
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+    },
+    /// Report where the engine is and whether it answers
+    Doctor,
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let engine = engine::resolve_engine(cli.engine.as_deref())?;
+
+    match cli.command {
+        Commands::Fetch {
+            url,
+            format,
+            eval,
+            timeout,
+            stealth,
+            output,
+            raw,
+        } => fetch::run(
+            &engine,
+            &fetch::FetchArgs {
+                url,
+                format,
+                eval,
+                timeout_secs: timeout,
+                stealth,
+                output,
+                raw,
+            },
+        ),
+        Commands::Scrape {
+            urls,
+            concurrency,
+            format,
+            eval,
+            timeout,
+            stealth,
+        } => scrape::run(
+            &engine,
+            &scrape::ScrapeArgs {
+                urls,
+                concurrency,
+                format,
+                eval,
+                timeout_secs: timeout,
+                stealth,
+            },
+        ),
+        Commands::Crawl {
+            url,
+            limit,
+            max_depth,
+            concurrency,
+            delay,
+            out,
+            include,
+            exclude,
+            entire_domain,
+            timeout,
+            stealth,
+            ignore_robots,
+        } => {
+            let include = include
+                .map(|pattern| {
+                    regex::Regex::new(&pattern)
+                        .map_err(|e| anyhow::anyhow!("bad --include regex: {e}"))
+                })
+                .transpose()?;
+            let exclude = exclude
+                .map(|pattern| {
+                    regex::Regex::new(&pattern)
+                        .map_err(|e| anyhow::anyhow!("bad --exclude regex: {e}"))
+                })
+                .transpose()?;
+            crawl::run(
+                &engine,
+                &url,
+                &crawl::CrawlOptions {
+                    limit,
+                    max_depth,
+                    concurrency,
+                    delay_ms: delay,
+                    include,
+                    exclude,
+                    entire_domain,
+                    stealth,
+                    timeout_secs: timeout,
+                    ignore_robots,
+                    out_dir: out,
+                },
+            )
+        }
+        Commands::Map {
+            url,
+            limit,
+            search,
+            timeout,
+        } => map::run(
+            &engine,
+            &map::MapArgs {
+                url,
+                limit,
+                search,
+                timeout_secs: timeout,
+            },
+        ),
+        Commands::Screenshot {
+            url,
+            output,
+            timeout,
+            stealth,
+        } => {
+            let mut cmd = std::process::Command::new(&engine);
+            cmd.arg("fetch")
+                .arg(&url)
+                .arg("--screenshot")
+                .arg(&output)
+                .args(["--timeout", &timeout.max(1).to_string()])
+                .arg("--quiet");
+            if stealth {
+                cmd.arg("--stealth");
+            }
+            let status = cmd
+                .status()
+                .map_err(|e| anyhow::anyhow!("spawn failed: {e}"))?;
+            if status.success() {
+                eprintln!("saved {}", output.display());
+                Ok(())
+            } else {
+                anyhow::bail!("engine screenshot failed (exit {})", status.code().unwrap_or(1));
+            }
+        }
+        Commands::Doctor => {
+            println!("engine: {}", engine.display());
+            println!("version: {}", engine::engine_version(&engine));
+            println!("OBSCURA_BIN: {}", std::env::var("OBSCURA_BIN").unwrap_or_else(|_| "(unset)".into()));
+            Ok(())
+        }
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "obscrawl"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Firecrawl-style site crawling on the Obscura engine — a unified CLI over a fast Rust headless browser, built for AI agents"
+license = "MIT"
+repository = "https://github.com/Chelik22/ObsCrawl"
+keywords = ["crawler", "scraper", "headless", "obscura", "ai-agents"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+texting_robots = "0.2"
+url = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
