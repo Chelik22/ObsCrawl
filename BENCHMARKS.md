@@ -37,6 +37,40 @@ caches. The harness script is in `bench/bench.ps1`; raw results in
 
 ## Results
 
+### Run 4, 2026-12-07: smart fetch (0.2.2) and scale
+
+Smart Markdown fetch shipped in 0.2.2: the default path returns the page
+right after its load event and re-requests with the adaptive settle only
+when the fast dump is thin (under 1000 chars, the signature of content
+rendered after load). Content checks on the test pages: Wikipedia 60 541
+chars (full page had 60 983), GitHub 75 736 = 75 736, JS control 1 803 =
+1 803, Hacker News 10 085 = 10 085.
+
+| Fetch (single page) | ObsCrawl smart | ObsCrawl old default | firecrawl+Chrome |
+|---|---|---|---|
+| Wikipedia "Web scraping" | **2.68 s** | 4.48 s | 3.09 s / 613 MB |
+| GitHub Trending | 4.02 s | 4.62 s | **3.53 s** / 663 MB |
+| quotes.toscrape.com/js/ | **2.35 s** | 2.38 s | 3.88 s / 584 MB |
+
+Wikipedia now goes to ObsCrawl; GitHub's remaining ~0.7 s is navigation
+cost inside the engine (the settle wait is already zero there), Habr is
+the same story at larger scale (10.4 s smart vs 12.5 s adaptive, and
+firecrawl's rendered mode cannot finish that page at all, see run 3).
+
+**At scale: crawl of 20 pages, same site, both tools pushed:**
+
+| Setup | Time | Peak RAM |
+|---|---|---|
+| ObsCrawl, concurrency 10 | 9.45 s | **384 MB** |
+| firecrawl-local + Chrome, concurrency 10 | 12.39 s | 871 MB |
+| ObsCrawl, concurrency 20 | **7.78 s** | 758 MB |
+
+The scaling point: ObsCrawl at double the parallelism is still faster and
+lighter than firecrawl-local+Chrome at concurrency 10. Chrome's RAM bill
+scales with its worker count (a single rendered Chrome fetch of Habr
+already peaked at 1.1 GB in run 2), so the gap widens as jobs get bigger.
+Peak-RAM sampling window is 200 ms, so short spikes may be undershot.
+
 ### Run 3, 2026-12-07: fairness rerun of the contested cases
 
 Two results from run 2 deserved a harder look: Hacker News (was the rate

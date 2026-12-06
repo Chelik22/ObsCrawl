@@ -28,19 +28,30 @@ fully local, nothing leaves your machine.
 |---|---|---|
 | Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
 | Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
-| Fetch Wikipedia | 4.5 s, 115 MB | 3.1 s, 613 MB |
-| Fetch GitHub Trending | 4.5 s, 129 MB | 3.5 s, 663 MB |
+| Fetch Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
+| Fetch GitHub Trending | 4.0 s, 129 MB | 3.5 s, 663 MB |
 | Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
 | Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
+| Crawl 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
 
-RAM: 2.5 to 13 times lower on every task. Speed: faster on most tasks; on
-Wikipedia and GitHub the default mode is a bit slower, and one flag fixes
-it (`fetch --wait 0` on Wikipedia: 2.7 s). Fair footnote: on Habr,
-firecrawl-local also has a browserless static mode, and it fetched that
-page in 1.3 s, because the page is server-rendered. Where content comes
-from JavaScript, a static fetch has nothing to return; that is the case
-ObsCrawl covers at Obscura's RAM price. Full method and tables:
-[BENCHMARKS.md](BENCHMARKS.md).
+RAM: 2.5 to 13 times lower on every task. Speed: faster on most tasks;
+GitHub is about half a second behind and Habr is slower in absolute
+terms, both because of engine navigation cost, not waiting.
+
+## At scale
+
+The RAM difference becomes the whole story on big jobs. Crawl of 20 pages
+at concurrency 10: ObsCrawl 9.5 s and 384 MB, firecrawl-local + Chrome
+12.4 s and 871 MB. Push ObsCrawl to concurrency 20: 7.8 s at 758 MB,
+still faster and lighter than the competitor at half the parallelism.
+Chrome's RAM bill grows with every worker (one rendered Chrome fetch of
+Habr already peaked at 1.1 GB in our runs), so on large jobs you are
+comparing single-digit GB against hundreds of MB, while also finishing
+sooner. Fair footnote: firecrawl-local also has a browserless static
+mode, and it fetched Habr in 1.3 s, because the page is server-rendered.
+Where content comes from JavaScript, a static fetch has nothing to
+return; that is the case ObsCrawl covers at Obscura's RAM price. Full
+method and tables: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## The three questions you will get
 

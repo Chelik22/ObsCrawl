@@ -173,6 +173,43 @@ pub fn fetch_original(engine: &PathBuf, url: &str, timeout_secs: u64) -> Result<
     fetch_dump(engine, url, "original", timeout_secs, false)
 }
 
+/// Markdown dumps shorter than this are treated as "content probably renders
+/// after the load event" and trigger the safe re-request.
+pub const THIN_MARKDOWN_CHARS: usize = 1000;
+
+pub fn is_thin_markdown(md: &str) -> bool {
+    md.trim().chars().count() < THIN_MARKDOWN_CHARS
+}
+
+/// Smart Markdown fetch: try the fast path first (return right after the
+/// page's load event), and only re-request with the engine's adaptive settle
+/// when the fast dump looks thin, which is how JS-only pages come back.
+/// Server-rendered sites (Wikipedia, GitHub) pay the fast price; JS pages
+/// still get their content, at the cost of a second call.
+pub fn fetch_markdown_auto(
+    engine: &PathBuf,
+    url: &str,
+    timeout_secs: u64,
+    stealth: bool,
+    user_agent: Option<&str>,
+    selector: Option<&str>,
+) -> Result<String> {
+    let fast = fetch_page(
+        engine,
+        url,
+        "markdown",
+        timeout_secs,
+        stealth,
+        user_agent,
+        selector,
+        Some(0),
+    )?;
+    if !is_thin_markdown(&fast) {
+        return Ok(fast);
+    }
+    fetch_page(engine, url, "markdown", timeout_secs, stealth, user_agent, selector, None)
+}
+
 /// `obscura fetch <url> --eval <expr>` for command-level eval access.
 pub fn fetch_eval(
     engine: &PathBuf,

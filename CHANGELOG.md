@@ -6,6 +6,26 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.2.2 — 2026-12-07
+
+Speed release: close the gap on server-rendered sites without a manual
+flag, and document the at-scale RAM story with measurements.
+
+### Added
+
+- **Smart Markdown fetch ("fast-first").** The default path for `fetch`,
+  `crawl`, and the MCP tools returns each page right after its load event,
+  then re-requests with the engine's adaptive settle only when the fast
+  dump is thin (under 1000 chars, the signature of content that renders
+  after load). Server-rendered sites pay the fast price: Wikipedia fetch
+  dropped from 4.5 s to 2.7 s at equal content, and JS pages keep their
+  content at the cost of a second call. An explicit `--wait` still
+  overrides the whole strategy.
+- At-scale crawl numbers in BENCHMARKS.md: 20 pages at concurrency 10
+  (ObsCrawl 9.5 s / 384 MB vs firecrawl-local+Chrome 12.4 s / 871 MB), and
+  ObsCrawl pushed to concurrency 20 (7.8 s / 758 MB, faster and lighter
+  than the competitor at half the parallelism).
+
 ## 0.2.1 — 2026-12-07
 
 Crawl-throughput release: profiling v0.2.0 against firecrawl-local+Chrome

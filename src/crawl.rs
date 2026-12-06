@@ -182,16 +182,26 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                             thread::sleep(Duration::from_millis(opts.delay_ms));
                         }
 
-                        let markdown = engine::fetch_page(
-                            engine,
-                            &url_str,
-                            "markdown",
-                            opts.timeout_secs,
-                            opts.stealth,
-                            opts.user_agent.as_deref(),
-                            None,
-                            opts.wait_secs,
-                        )?;
+                        let markdown = match opts.wait_secs {
+                            Some(w) => engine::fetch_page(
+                                engine,
+                                &url_str,
+                                "markdown",
+                                opts.timeout_secs,
+                                opts.stealth,
+                                opts.user_agent.as_deref(),
+                                None,
+                                Some(w),
+                            )?,
+                            None => engine::fetch_markdown_auto(
+                                engine,
+                                &url_str,
+                                opts.timeout_secs,
+                                opts.stealth,
+                                opts.user_agent.as_deref(),
+                                None,
+                            )?,
+                        };
 
                         let cleaned = util::cleanup_markdown(&markdown, &parsed);
                         let slug = util::slugify(&parsed);

@@ -40,6 +40,16 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             args.stealth,
             args.user_agent.as_deref(),
         )?
+    } else if args.format == "markdown" && args.wait_secs.is_none() {
+        // Default path: fast-first with the safe re-request for thin dumps.
+        engine::fetch_markdown_auto(
+            engine,
+            &args.url,
+            args.timeout_secs,
+            args.stealth,
+            args.user_agent.as_deref(),
+            args.selector.as_deref(),
+        )?
     } else {
         engine::fetch_page(
             engine,

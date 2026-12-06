@@ -251,16 +251,28 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             if !valid.contains(&format.as_str()) {
                 anyhow::bail!("fetch: unsupported format {format}; valid: {}", valid.join(", "));
             }
-            let mut body = engine::fetch_page(
-                &engine,
-                &url,
-                &format,
-                timeout,
-                stealth,
-                ua.as_deref(),
-                arg_str(args, "selector").as_deref(),
-                args.get("wait").and_then(Value::as_u64),
-            )?;
+            let wait_arg = args.get("wait").and_then(Value::as_u64);
+            let mut body = if format == "markdown" && wait_arg.is_none() {
+                engine::fetch_markdown_auto(
+                    &engine,
+                    &url,
+                    timeout,
+                    stealth,
+                    ua.as_deref(),
+                    arg_str(args, "selector").as_deref(),
+                )?
+            } else {
+                engine::fetch_page(
+                    &engine,
+                    &url,
+                    &format,
+                    timeout,
+                    stealth,
+                    ua.as_deref(),
+                    arg_str(args, "selector").as_deref(),
+                    wait_arg,
+                )?
+            };
             if format == "markdown" && !arg_bool(args, "raw") {
                 let base = url::Url::parse(&url).context("fetch: url does not parse")?;
                 body = cleanup_markdown(&body, &base);
@@ -280,16 +292,27 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             let mut out = String::new();
             for item in urls {
                 let url = item.as_str().context("scrape: urls items must be strings")?;
-                let body = engine::fetch_page(
-                    &engine,
-                    url,
-                    &format,
-                    timeout,
-                    stealth,
-                    ua.as_deref(),
-                    None,
-                    args.get("wait").and_then(Value::as_u64),
-                )?;
+                let body = if format == "markdown" {
+                    engine::fetch_markdown_auto(
+                        &engine,
+                        url,
+                        timeout,
+                        stealth,
+                        ua.as_deref(),
+                        None,
+                    )?
+                } else {
+                    engine::fetch_page(
+                        &engine,
+                        url,
+                        &format,
+                        timeout,
+                        stealth,
+                        ua.as_deref(),
+                        None,
+                        args.get("wait").and_then(Value::as_u64),
+                    )?
+                };
                 out.push_str(&format!("## {url}\n\n{}\n\n", body.trim()));
             }
             Ok(out)

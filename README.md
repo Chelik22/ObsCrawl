@@ -21,9 +21,10 @@ And this is measured, not promised. Real sites, Windows 11 desktop,
 | Task | ObsCrawl | firecrawl-local + Chrome |
 |---|---|---|
 | Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
+| Fetch Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
 | Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
-| Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
 | Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
+| Crawl 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
 
 Fairness note: firecrawl-local also has a browserless static mode, and it
 fetched Habr in 1.3 s, because the page is server-rendered. Pages that
@@ -130,10 +131,12 @@ path — the agent gets the page state after the interactions.
   if nothing at all could be saved.
 - **Throughput.** One engine call per page: the next-hop links are taken
   from the page's own Markdown, so the engine spawns once per page, not
-  twice. Links that exist only in JS-built navigation won't be seen —
+  twice. The default fetch strategy is "fast-first": the dump is taken
+  right after the page's load event, and a suspiciously thin dump (JS
+  content that renders after load) is re-requested in the engine's safe
+  mode. Links that exist only in JS-built navigation won't be seen;
   `obscrawl map` (sitemap + homepage) is the completeness tool.
-  `--wait 0..2` trades render patience for speed; the default (adaptive)
-  returns as soon as the page goes quiet.
+  `--wait 0..2` trades render patience for speed manually.
 
 ## Using ObsCrawl's engine inside firecrawl-local
 
