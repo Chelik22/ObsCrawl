@@ -26,13 +26,13 @@ fully local, nothing leaves your machine.
 
 | Task | ObsCrawl | firecrawl-local + Chrome |
 |---|---|---|
-| Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
-| Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
-| Fetch Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
-| Fetch GitHub Trending | 4.0 s, 129 MB | 3.5 s, 663 MB |
-| Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
-| Crawl 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
-| Crawl 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
+| Hacker News, front page | 2.1 s, 43 MB | 3.0 s, 552 MB |
+| Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
+| Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
+| GitHub Trending | 4.0 s, 129 MB | 3.5 s, 663 MB |
+| JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
+| Crawl, 5 pages | 5.3 s, 231 MB | 6.7 s, 744 MB |
+| Crawl, 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
 
 RAM: 2.5 to 13 times lower on every task. Speed: faster on most tasks;
 GitHub is about half a second behind and Habr is slower in absolute

@@ -59,7 +59,7 @@ features, all listed at the bottom with a verdict each.
 
 | Feature | Firecrawl Local 0.1.1 | ObsCrawl 0.1.0 | Verdict |
 |---|---|---|---|
-| JavaScript rendering | local Chrome (or a CDP shim) | Obscura (Rust + V8) native — no Chrome at all | ours: ~20–33 MB engine vs hundreds for Chrome |
+| JavaScript rendering | local Chrome | Obscura (Rust + V8) native — no Chrome at all | ours: ~20–33 MB engine vs hundreds for Chrome |
 | Screenshots | ✅ if Chrome installed | ✅ via the engine | parity |
 | Actions (click, scroll, wait) | ❌ ignored locally | ✅ `act` since 0.2.0 (one-session eval; screenshot captures post-action state) | ours |
 | Stealth / anti-bot | Chrome's own fingerprint | engine `--stealth` (fingerprint; TLS impersonation in the stealth build) | ours |
@@ -106,8 +106,8 @@ with an index, no politeness pacing. That orchestration layer is exactly
 what ObsCrawl adds — the "autopilot" over the engine's "motor".
 
 **vs firecrawl-local:** it is a great AGPL tool and is already in use on
-this machine (it backs the harness's scrape plugin, rendered through
-Obscura via the shim in `contrib/`). ObsCrawl does not replace it locally.
+this machine (it backs the harness's scrape plugin). ObsCrawl does not
+replace it locally.
 ObsCrawl's distinct niche: original **MIT** code (AGPL cannot be reused
 here), **Obscura-native** (no Chrome process, ever), **zero cloud** (no
 accounts, no keyless cloud fallbacks, nothing leaves the machine), and a

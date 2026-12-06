@@ -45,7 +45,7 @@
 GitHub 75 736 = 75 736, JS-контрол 1 803 = 1 803, Hacker News
 10 085 = 10 085.
 
-| Fetch (одна страница) | ObsCrawl умный | ObsCrawl старый дефолт | firecrawl+Chrome |
+| Страница | ObsCrawl умный | ObsCrawl старый дефолт | firecrawl+Chrome |
 |---|---|---|---|
 | Википедия «Web scraping» | **2,68 с** | 4,48 с | 3,09 с / 613 МБ |
 | GitHub Trending | 4,02 с | 4,62 с | **3,53 с** / 663 МБ |

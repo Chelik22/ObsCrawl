@@ -6,6 +6,17 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+### Removed
+
+- The firecrawl-local bridge, everywhere. `contrib/firecrawl-local-shim/`
+  is gone from the repo, the shim install in `D:\bin\obscura\shim` is
+  deleted, and the harness scrape plugin config is back to Chrome
+  auto-detection. The bridge served its purpose (it proved Obscura can
+  stand in for Chromium, which led to ObsCrawl); the product now stands on
+  its own and no README, pitch, or feature table mentions the shim.
+
 ## 0.2.2 — 2026-12-07
 
 Speed release: close the gap on server-rendered sites without a manual

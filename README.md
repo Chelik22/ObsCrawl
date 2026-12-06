@@ -15,16 +15,15 @@ ObsCrawl combines the best of both. You get Firecrawl-style features
 on top of the Obscura engine. The features stay, the RAM bill goes away.
 One 2 MB binary. MIT. Nothing leaves your machine.
 
-And this is measured, not promised. Real sites, Windows 11 desktop,
-2026-12-07 (full method and tables in [BENCHMARKS.md](BENCHMARKS.md)):
+Benchmarks (method and full tables in [BENCHMARKS.md](BENCHMARKS.md)):
 
 | Task | ObsCrawl | firecrawl-local + Chrome |
 |---|---|---|
-| Fetch Hacker News | 2.1 s, 43 MB | 3.0 s, 552 MB |
-| Fetch Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
-| Fetch Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
-| Render a JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
-| Crawl 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
+| Hacker News, front page | 2.1 s, 43 MB | 3.0 s, 552 MB |
+| Wikipedia | 2.7 s, 115 MB | 3.1 s, 613 MB |
+| Habr | 10.4 s, 250 MB | failed twice (timeout, 1.1 GB) |
+| JS page | 2.4 s, 43 MB | 3.9 s, 584 MB |
+| Crawl, 20 pages | 9.5 s, 384 MB | 12.4 s, 871 MB |
 
 Fairness note: firecrawl-local also has a browserless static mode, and it
 fetched Habr in 1.3 s, because the page is server-rendered. Pages that
@@ -137,13 +136,6 @@ path — the agent gets the page state after the interactions.
   mode. Links that exist only in JS-built navigation won't be seen;
   `obscrawl map` (sitemap + homepage) is the completeness tool.
   `--wait 0..2` trades render patience for speed manually.
-
-## Using ObsCrawl's engine inside firecrawl-local
-
-`contrib/firecrawl-local-shim/` contains a tiny stand-in "Chrome"
-executable: point firecrawl-local's `FIRECRAWL_CHROME_PATH` at it and its
-JavaScript rendering runs on Obscura instead of Chrome — no Chromium
-process, a fraction of the memory. See its README for the two-line setup.
 
 ## Roadmap
 

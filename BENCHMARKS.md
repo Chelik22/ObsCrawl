@@ -46,7 +46,7 @@ rendered after load). Content checks on the test pages: Wikipedia 60 541
 chars (full page had 60 983), GitHub 75 736 = 75 736, JS control 1 803 =
 1 803, Hacker News 10 085 = 10 085.
 
-| Fetch (single page) | ObsCrawl smart | ObsCrawl old default | firecrawl+Chrome |
+| Page | ObsCrawl smart | ObsCrawl old default | firecrawl+Chrome |
 |---|---|---|---|
 | Wikipedia "Web scraping" | **2.68 s** | 4.48 s | 3.09 s / 613 MB |
 | GitHub Trending | 4.02 s | 4.62 s | **3.53 s** / 663 MB |
