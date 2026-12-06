@@ -1,5 +1,7 @@
 # contrib/firecrawl-local-shim
 
+*Read this in Russian: [README.ru.md](README.ru.md)*
+
 A tiny Rust shim that lets [firecrawl-local](https://github.com/firecrawl/firecrawl)
 use the [Obscura](https://github.com/h4ckf0r0day/obscura) engine as its
 JavaScript-rendering browser instead of Chrome.

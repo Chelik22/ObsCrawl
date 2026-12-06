@@ -1,5 +1,7 @@
 # ObsCrawl pitch
 
+*Читать по-русски: [PITCH.ru.md](PITCH.ru.md)*
+
 ## One-liner
 
 **ObsCrawl turns websites into clean Markdown for AI — crawling, actions,

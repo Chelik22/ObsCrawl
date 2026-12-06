@@ -1,5 +1,8 @@
 # Changelog
 
+*Читать по-русски: [CHANGELOG.ru.md](CHANGELOG.ru.md)* (translation may lag
+behind this file)
+
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 

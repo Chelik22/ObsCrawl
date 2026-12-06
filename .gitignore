@@ -1,4 +1,5 @@
 /target
 /obscrawl-out
 /HANDOFF.md
+/bench/out/
 *.log

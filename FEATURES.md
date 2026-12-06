@@ -1,5 +1,7 @@
 # ObsCrawl vs Firecrawl — feature audit
 
+*Читать по-русски: [FEATURES.ru.md](FEATURES.ru.md)*
+
 An honest inventory: what the Firecrawl family actually has, what ObsCrawl
 has today, and what we plan to take. Compared against **Firecrawl Local
 0.1.1** (installed on this machine, `--help` read on 2026-12-07),

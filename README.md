@@ -1,5 +1,7 @@
 # ObsCrawl
 
+*Read this in Russian: [README.ru.md](README.ru.md)*
+
 Firecrawl-style crawling on the Obscura engine.
 
 ObsCrawl is a single Rust CLI that turns websites into clean Markdown — one
