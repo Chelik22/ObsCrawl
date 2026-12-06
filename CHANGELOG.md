@@ -3,6 +3,19 @@
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+### Added
+
+- **Feature audit against Firecrawl Local.** `FEATURES.md` compares
+  ObsCrawl 0.1.0 with Firecrawl Local 0.1.1 (read from the installed
+  binary's `--help`), self-hosted Firecrawl, and Firecrawl Cloud. Outcome:
+  parity on the core scrape/crawl/map surface; five gaps worth taking
+  (main-content extraction, Firecrawl-shaped JSON, serve/batch, MCP
+  passthrough, `--user-agent`), and search/LLM-extract deliberately not
+  planned — Firecrawl Local itself has no offline search and skips LLM
+  formats, and the calling agent is the LLM.
+
 ## 0.1.0 — 2026-12-07
 
 First public skeleton. Design note: all network traffic goes through the
