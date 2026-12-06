@@ -4,10 +4,12 @@
 //! crawl, map) and the engine's native browser features (screenshot, stealth)
 //! stay in one list, driven by one binary.
 
+mod act;
 mod crawl;
 mod engine;
 mod fetch;
 mod map;
+mod mcp;
 mod scrape;
 mod util;
 
@@ -44,6 +46,12 @@ enum Commands {
         /// JavaScript expression to evaluate instead of a dump
         #[arg(long)]
         eval: Option<String>,
+        /// CSS selector to narrow the dump to part of the page
+        #[arg(long)]
+        selector: Option<String>,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
         /// Per-page navigation timeout in seconds
         #[arg(long, default_value_t = 45)]
         timeout: u64,
@@ -72,6 +80,9 @@ enum Commands {
         timeout: u64,
         #[arg(long)]
         stealth: bool,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
     },
     /// Crawl a site: one Markdown file per page plus index.json
     Crawl {
@@ -103,6 +114,9 @@ enum Commands {
         timeout: u64,
         #[arg(long)]
         stealth: bool,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
         /// Crawl without reading robots.txt (you take responsibility)
         #[arg(long)]
         ignore_robots: bool,
@@ -128,7 +142,29 @@ enum Commands {
         timeout: u64,
         #[arg(long)]
         stealth: bool,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
     },
+    /// Run in-page actions (click/scroll/wait/eval), optionally screenshot
+    Act {
+        url: String,
+        /// Ordered steps: click:<css>, scroll:<px|bottom>, wait:<ms>, eval:<js>
+        #[arg(long = "action", value_name = "STEP")]
+        actions: Vec<String>,
+        /// PNG path to capture the post-action page state
+        #[arg(long)]
+        screenshot: Option<PathBuf>,
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
+    },
+    /// Run as an MCP server over stdio for AI agents
+    Mcp,
     /// Report where the engine is and whether it answers
     Doctor,
 }
@@ -142,6 +178,8 @@ fn main() -> anyhow::Result<()> {
             url,
             format,
             eval,
+            selector,
+            user_agent,
             timeout,
             stealth,
             output,
@@ -152,6 +190,8 @@ fn main() -> anyhow::Result<()> {
                 url,
                 format,
                 eval,
+                selector,
+                user_agent,
                 timeout_secs: timeout,
                 stealth,
                 output,
@@ -165,6 +205,7 @@ fn main() -> anyhow::Result<()> {
             eval,
             timeout,
             stealth,
+            user_agent,
         } => scrape::run(
             &engine,
             &scrape::ScrapeArgs {
@@ -174,6 +215,7 @@ fn main() -> anyhow::Result<()> {
                 eval,
                 timeout_secs: timeout,
                 stealth,
+                user_agent,
             },
         ),
         Commands::Crawl {
@@ -188,6 +230,7 @@ fn main() -> anyhow::Result<()> {
             entire_domain,
             timeout,
             stealth,
+            user_agent,
             ignore_robots,
         } => {
             let include = include
@@ -216,6 +259,7 @@ fn main() -> anyhow::Result<()> {
                     stealth,
                     timeout_secs: timeout,
                     ignore_robots,
+                    user_agent,
                     out_dir: out,
                 },
             )
@@ -239,27 +283,41 @@ fn main() -> anyhow::Result<()> {
             output,
             timeout,
             stealth,
+            user_agent,
         } => {
-            let mut cmd = std::process::Command::new(&engine);
-            cmd.arg("fetch")
-                .arg(&url)
-                .arg("--screenshot")
-                .arg(&output)
-                .args(["--timeout", &timeout.max(1).to_string()])
-                .arg("--quiet");
-            if stealth {
-                cmd.arg("--stealth");
+            let envelope = engine::screenshot(
+                &engine,
+                &url,
+                &output,
+                timeout,
+                stealth,
+                user_agent.as_deref(),
+            )?;
+            if !envelope.trim().is_empty() {
+                println!("{envelope}");
             }
-            let status = cmd
-                .status()
-                .map_err(|e| anyhow::anyhow!("spawn failed: {e}"))?;
-            if status.success() {
-                eprintln!("saved {}", output.display());
-                Ok(())
-            } else {
-                anyhow::bail!("engine screenshot failed (exit {})", status.code().unwrap_or(1));
-            }
+            eprintln!("saved {}", output.display());
+            Ok(())
         }
+        Commands::Act {
+            url,
+            actions,
+            screenshot,
+            timeout,
+            stealth,
+            user_agent,
+        } => act::run(
+            &engine,
+            &act::ActArgs {
+                url,
+                actions,
+                screenshot,
+                timeout_secs: timeout,
+                stealth,
+                user_agent,
+            },
+        ),
+        Commands::Mcp => mcp::run(),
         Commands::Doctor => {
             println!("engine: {}", engine.display());
             println!("version: {}", engine::engine_version(&engine));

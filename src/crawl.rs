@@ -28,6 +28,7 @@ pub struct CrawlOptions {
     pub stealth: bool,
     pub timeout_secs: u64,
     pub ignore_robots: bool,
+    pub user_agent: Option<String>,
     pub out_dir: PathBuf,
 }
 
@@ -175,19 +176,23 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                             thread::sleep(Duration::from_millis(opts.delay_ms));
                         }
 
-                        let markdown = engine::fetch_dump(
+                        let markdown = engine::fetch_page(
                             engine,
                             &url_str,
                             "markdown",
                             opts.timeout_secs,
                             opts.stealth,
+                            opts.user_agent.as_deref(),
+                            None,
                         )?;
-                        let links = engine::fetch_dump(
+                        let links = engine::fetch_page(
                             engine,
                             &url_str,
                             "links",
                             opts.timeout_secs,
                             opts.stealth,
+                            opts.user_agent.as_deref(),
+                            None,
                         )?;
 
                         let slug = util::slugify(&parsed);

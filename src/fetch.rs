@@ -12,6 +12,8 @@ pub struct FetchArgs {
     pub url: String,
     pub format: String,
     pub eval: Option<String>,
+    pub selector: Option<String>,
+    pub user_agent: Option<String>,
     pub timeout_secs: u64,
     pub stealth: bool,
     pub output: Option<PathBuf>,
@@ -29,9 +31,24 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
     }
 
     let mut body = if let Some(eval) = &args.eval {
-        engine::fetch_eval(engine, &args.url, eval, args.timeout_secs, args.stealth)?
+        engine::fetch_eval(
+            engine,
+            &args.url,
+            eval,
+            args.timeout_secs,
+            args.stealth,
+            args.user_agent.as_deref(),
+        )?
     } else {
-        engine::fetch_dump(engine, &args.url, &args.format, args.timeout_secs, args.stealth)?
+        engine::fetch_page(
+            engine,
+            &args.url,
+            &args.format,
+            args.timeout_secs,
+            args.stealth,
+            args.user_agent.as_deref(),
+            args.selector.as_deref(),
+        )?
     };
 
     if args.format == "markdown" && !args.raw {

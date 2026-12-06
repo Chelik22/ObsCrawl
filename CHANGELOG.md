@@ -3,18 +3,47 @@
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## 0.2.0 — 2026-12-07
+
+The agent-facing release: ObsCrawl becomes drivable by AI tools, not just
+by humans at a shell.
 
 ### Added
 
 - **Feature audit against Firecrawl Local.** `FEATURES.md` compares
   ObsCrawl 0.1.0 with Firecrawl Local 0.1.1 (read from the installed
   binary's `--help`), self-hosted Firecrawl, and Firecrawl Cloud. Outcome:
-  parity on the core scrape/crawl/map surface; five gaps worth taking
-  (main-content extraction, Firecrawl-shaped JSON, serve/batch, MCP
-  passthrough, `--user-agent`), and search/LLM-extract deliberately not
-  planned — Firecrawl Local itself has no offline search and skips LLM
-  formats, and the calling agent is the LLM.
+  parity on the core scrape/crawl/map surface; the gaps and their verdicts
+  are tracked there and drove this release's scope.
+- `mcp` — MCP server over stdio (newline-delimited JSON-RPC 2.0) exposing
+  `fetch` / `scrape` / `crawl` / `map` / `screenshot` / `act` as tools for
+  AI agents. Tool errors come back as `isError` results, not protocol
+  failures; dumps never touch the protocol stream.
+- `act` — ordered in-page actions (`click:<css>`, `scroll:<px|bottom>`,
+  `wait:<ms>`, `eval:<js>`) composed into a single engine eval, with an
+  optional `--screenshot` capturing the post-action page state in the same
+  page session.
+- `--user-agent` on fetch, scrape, crawl, screenshot, act (engine flag
+  passthrough).
+- `--selector` on fetch — CSS-scoped dumps (`fetch <url> --selector
+  article --format text`), the engine narrows before converting.
+
+### Changed
+
+- `screenshot` now prints the engine's capture envelope (scroll state,
+  viewport) to stdout and verifies the PNG exists, instead of being silent.
+
+### Decisions
+
+- Actions v1 run inside one eval because `obscura fetch --eval` does not
+  await promises: async side effects happen but only synchronous returns
+  come back as text, so the visible outcome is the same-invocation
+  screenshot. Multi-step textual round-trips need a persistent session —
+  `obscura serve` + CDP is the roadmap for 0.3, not a hand-rolled network
+  stack.
+- The MCP layer calls the same library functions as the CLI (no subprocess
+  per tool), so protocol stdout stays clean while crawl progress keeps
+  flowing to stderr.
 
 ## 0.1.0 — 2026-12-07
 

@@ -15,6 +15,7 @@ pub struct ScrapeArgs {
     pub eval: Option<String>,
     pub timeout_secs: u64,
     pub stealth: bool,
+    pub user_agent: Option<String>,
 }
 
 pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
@@ -22,6 +23,10 @@ pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
         anyhow::bail!("scrape needs at least one URL");
     }
     let mut cmd = Command::new(engine);
+    if let Some(ua) = &args.user_agent {
+        // Global engine flag, so it goes before the subcommand.
+        cmd.arg("--user-agent").arg(ua);
+    }
     cmd.arg("scrape").args(&args.urls);
     cmd.args([
         "--concurrency",

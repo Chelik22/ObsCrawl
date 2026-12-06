@@ -70,14 +70,36 @@ obscrawl screenshot https://example.com -o page.png
 
 | Command | What it does | Notable flags |
 |---|---|---|
-| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original`, `--eval <js>`, `--raw`, `--output <file>`, `--stealth`, `--timeout <s>` |
-| `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text`, `--eval <js>`, `--stealth`, `--timeout <s>` |
-| `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--timeout <s>` |
+| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original`, `--selector <css>`, `--eval <js>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | URL inventory from sitemap.xml (incl. sitemap index) + homepage links | `--limit`, `--search <text>`, `--timeout <s>` |
-| `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--timeout <s>` |
+| `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl act <url>` | Scripted in-page actions, then optional screenshot | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
+| `obscrawl mcp` | MCP server over stdio for AI agents | exposes `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
 | `obscrawl doctor` | Which engine is used, its version, `OBSCURA_BIN` state | — |
 
 Global: `--engine <path>` overrides engine discovery for any command.
+
+## Driving ObsCrawl from AI agents (MCP)
+
+`obscrawl mcp` speaks MCP over stdio, so agents (Claude, Cursor, and any
+MCP client) can call the whole command surface as tools without touching a
+shell:
+
+```json
+{
+  "mcpServers": {
+    "obscrawl": { "command": "obscrawl", "args": ["mcp"] }
+  }
+}
+```
+
+Tools map one-to-one to the commands above; results come back as text
+content, errors as `isError` results, and `screenshot` returns the PNG
+path. Example agent call: `act` with
+`["click:#cookie-accept", "wait:500", "scroll:bottom"]` and a screenshot
+path — the agent gets the page state after the interactions.
 
 ## Crawling behaviour
 
@@ -105,9 +127,10 @@ process, a fraction of the memory. See its README for the two-line setup.
 
 ## Roadmap
 
+- `serve` mode: HTTP API + batch scrape over a long-lived engine session
+  (also unlocks multi-step `act` round-trips through CDP, where awaited
+  text results become possible)
 - PDF export of pages (engine capture → PDF)
-- `serve` mode: long-lived engine session for lower per-request overhead
-- MCP passthrough: expose the engine's MCP server alongside ObsCrawl
 - sitemap `lastmod` support in `map` output
 
 ## Credits

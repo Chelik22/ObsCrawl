@@ -59,15 +59,15 @@ pub fn resolve_engine(explicit: Option<&str>) -> Result<PathBuf> {
     )
 }
 
-struct Captured {
-    status_ok: bool,
-    stdout: String,
-    stderr_tail: String,
+pub struct Captured {
+    pub status_ok: bool,
+    pub stdout: String,
+    pub stderr_tail: String,
 }
 
 /// Spawn, stream-capture stdout/stderr on reader threads (no pipe-buffer
 /// deadlocks on large dumps), kill past the deadline.
-fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
+pub fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().context("failed to spawn the obscura binary")?;
     let mut stdout_pipe = child.stdout.take().context("no stdout pipe")?;
@@ -115,14 +115,17 @@ fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
     })
 }
 
-/// `obscura fetch <url> --dump <dump>` with timeout; stderr tail is attached
-/// to errors so engine refusals are readable.
-pub fn fetch_dump(
+/// `obscura fetch <url> --dump <dump>` with optional User-Agent override and
+/// CSS selector narrowing; stderr tail is attached to errors so engine
+/// refusals are readable.
+pub fn fetch_page(
     engine: &PathBuf,
     url: &str,
     dump: &str,
     timeout_secs: u64,
     stealth: bool,
+    user_agent: Option<&str>,
+    selector: Option<&str>,
 ) -> Result<String> {
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
@@ -132,6 +135,12 @@ pub fn fetch_dump(
     if stealth {
         cmd.arg("--stealth");
     }
+    if let Some(ua) = user_agent {
+        cmd.args(["--user-agent", ua]);
+    }
+    if let Some(sel) = selector {
+        cmd.args(["--selector", sel]);
+    }
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
@@ -140,6 +149,18 @@ pub fn fetch_dump(
         );
     }
     Ok(captured.stdout)
+}
+
+/// `obscura fetch <url> --dump <dump>` with default identity — the common
+/// path used by crawl and map.
+pub fn fetch_dump(
+    engine: &PathBuf,
+    url: &str,
+    dump: &str,
+    timeout_secs: u64,
+    stealth: bool,
+) -> Result<String> {
+    fetch_page(engine, url, dump, timeout_secs, stealth, None, None)
 }
 
 /// A raw body through the engine — used for robots.txt and sitemaps.
@@ -154,6 +175,7 @@ pub fn fetch_eval(
     eval: &str,
     timeout_secs: u64,
     stealth: bool,
+    user_agent: Option<&str>,
 ) -> Result<String> {
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
@@ -163,12 +185,51 @@ pub fn fetch_eval(
     if stealth {
         cmd.arg("--stealth");
     }
+    if let Some(ua) = user_agent {
+        cmd.args(["--user-agent", ua]);
+    }
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
             "obscura fetch failed for {url}: {}",
             captured.stderr_tail.trim()
         );
+    }
+    Ok(captured.stdout)
+}
+
+/// `obscura fetch <url> --screenshot <file>` — full-page PNG capture.
+/// Returns the engine's stdout (capture envelope JSON) on success.
+pub fn screenshot(
+    engine: &PathBuf,
+    url: &str,
+    output: &std::path::Path,
+    timeout_secs: u64,
+    stealth: bool,
+    user_agent: Option<&str>,
+) -> Result<String> {
+    let mut cmd = Command::new(engine);
+    cmd.arg("fetch")
+        .arg(url)
+        .arg("--screenshot")
+        .arg(output)
+        .args(["--timeout", &timeout_secs.max(1).to_string()])
+        .arg("--quiet");
+    if stealth {
+        cmd.arg("--stealth");
+    }
+    if let Some(ua) = user_agent {
+        cmd.args(["--user-agent", ua]);
+    }
+    let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
+    if !captured.status_ok {
+        bail!(
+            "obscura screenshot failed for {url}: {}",
+            captured.stderr_tail.trim()
+        );
+    }
+    if !output.exists() {
+        bail!("engine reported success but {} is missing", output.display());
     }
     Ok(captured.stdout)
 }

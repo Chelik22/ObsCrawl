@@ -25,10 +25,10 @@ features, all listed at the bottom with a verdict each.
 |---|---|---|---|
 | One URL → Markdown | ✅ `scrape` | ✅ `fetch` | parity |
 | Output formats | markdown, html, rawHtml, links | markdown, html, text, links, assets, original + `--eval <js>` | parity+ |
-| Main-content extraction (drop nav/footers) | ✅ default on, `--full-page` to disable | ❌ full-page only | **Gap 1 — take it** |
+| Main-content extraction (drop nav/footers) | ✅ default on, `--full-page` to disable | ⚠️ `fetch --selector <css>` since 0.2.0 (engine-side CSS narrowing; no automatic article detection) | **Gap 1 — partially closed; automatic detection still open** |
 | Many URLs in parallel | ✅ `-c 16` | ✅ `scrape --concurrency` | parity |
 | Firecrawl-shaped JSON envelope | ✅ | ⚠️ own JSON shape | **Gap 2 — optional** |
-| User-Agent override | ✅ `--user-agent` | ❌ (engine supports it) | **Gap 5 — trivial** |
+| User-Agent override | ✅ `--user-agent` | ✅ since 0.2.0 (fetch/scrape/crawl/screenshot/act) | closed |
 | LLM formats (`json`, `summary`) | ❌ skipped with a warning | ❌ | skip: the calling agent *is* the LLM |
 | `extract` (LLM structured data) | ❌ local (self-host: bring your own provider) | ❌ | skip: same reason |
 
@@ -44,6 +44,7 @@ features, all listed at the bottom with a verdict each.
 | Crawl index (`index.json`: url/file/depth) | ❌ | ✅ | ours+ |
 | Batch-scrape API / async jobs | ✅ via `serve` (in-memory, expires after 1 h) | ❌ | **Gap 3 — via `serve`, roadmap** |
 | Webhooks, persistent jobs | ❌ (Local) | ❌ | skip: CLI doesn't need a queue |
+| In-page actions (click/scroll/wait) | ❌ ignored locally | ✅ `act` since 0.2.0 (single-session eval + screenshot; awaited text results need the CDP `serve` roadmap) | ours now (Firecrawl Local ignores actions entirely) |
 
 ## Map
 
@@ -58,7 +59,7 @@ features, all listed at the bottom with a verdict each.
 |---|---|---|---|
 | JavaScript rendering | local Chrome (or a CDP shim) | Obscura (Rust + V8) native — no Chrome at all | ours: ~20–33 MB engine vs hundreds for Chrome |
 | Screenshots | ✅ if Chrome installed | ✅ via the engine | parity |
-| Actions (click, scroll, wait) | ❌ ignored locally | ⚠️ `fetch --eval <js>` covers ad-hoc scripting | skip: in Firecrawl this is cloud-only anyway |
+| Actions (click, scroll, wait) | ❌ ignored locally | ✅ `act` since 0.2.0 (one-session eval; screenshot captures post-action state) | ours |
 | Stealth / anti-bot | Chrome's own fingerprint | engine `--stealth` (fingerprint; TLS impersonation in the stealth build) | ours |
 | SSRF guard | ✅ `--public-only`, private ranges blocked | ✅ engine blocks private ranges by default | parity (engine's) |
 
@@ -67,33 +68,32 @@ features, all listed at the bottom with a verdict each.
 | Feature | Firecrawl Local 0.1.1 | ObsCrawl 0.1.0 | Verdict |
 |---|---|---|---|
 | HTTP API (`/v2` on one port) | ✅ `serve` (scrape, map, crawl, batch, health) | ❌ | **Gap 3 — roadmap** |
-| MCP server for AI agents | ✅ `mcp` | ❌ (the engine itself ships `mcp`) | **Gap 4 — roadmap** |
+| MCP server for AI agents | ✅ `mcp` | ✅ `obscrawl mcp` since 0.2.0 (fetch/scrape/crawl/map/screenshot/act) | closed |
 | Web search | ☁️ forwarded to Firecrawl Cloud (rate-limited keyless; dies with `FIRECRAWL_CLOUD=off`) | ❌ | skip: Local has no offline search either; pairing ObsCrawl with a search API (e.g. Tavily) is the equivalent |
 | Cloud accounts / login / Alexandria / `init` | ☁️ yes | ❌ | ours: nothing ever leaves the machine |
 | License | AGPL-3.0 | MIT | ours: embeddable anywhere |
 | llms.txt generation | ☁️ cloud | ❌ | maybe later, low priority |
 
-## The five gaps worth taking
+## Remaining gaps after 0.2.0
 
-1. **Main-content extraction** — Firecrawl's default "give me the article,
-   not the nav/footers". The biggest real markdown-quality gap. Hard to do
-   well without an HTML parser; needs a design decision (see the CHANGELOG
-   note on keeping ObsCrawl HTML-parser-free).
+1. **Main-content extraction** — `fetch --selector <css>` (0.2.0) narrows
+   dumps via the engine, but automatic "give me the article, not the
+   nav/footers" detection still needs a real HTML-parsing decision (see the
+   CHANGELOG note on keeping ObsCrawl HTML-parser-free).
 2. **Firecrawl-shaped JSON envelope** — drop-in compatibility for tooling
    that already speaks Firecrawl. Cheap to add as `scrape --format
    firecrawl-json`.
 3. **`serve` (HTTP API) + batch scrape** — long-running engine session with
-   a `/v2`-style API. Also unlocks persistent crawl state.
-4. **MCP passthrough** — expose an MCP server like firecrawl-local does;
-   the engine already has one to build on.
-5. **`--user-agent` flag** — the engine supports it globally; exposing it
-   per command is trivial.
+   a `/v2`-style API. Also unlocks multi-step `act` text round-trips via
+   CDP (awaited results).
 
 Deliberately not planned: web search (Firecrawl Local has no offline search
 either — its search is a cloud call), LLM extract/`json`/`summary` (the
-agent driving ObsCrawl is the LLM), browser actions (cloud-only in
-Firecrawl; `--eval` covers scripting), webhooks/persistent job queues
-(CLI scope).
+agent driving ObsCrawl is the LLM), webhooks/persistent job queues (CLI
+scope).
+
+Closed by 0.2.0: MCP server for agents, `--user-agent`, in-page `act`
+actions (Firecrawl Local ignores actions; cloud-only there).
 
 ## Why ObsCrawl exists at all (vs raw Obscura, vs firecrawl-local)
 
