@@ -6,6 +6,45 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.9.0 — 2026-12-07
+
+`obscrawl pdf`: browser-grade page-to-PDF export through a minimal CDP
+client. This also lays the foundation for long-lived engine sessions
+(awaited text results, multi-step act) in future releases.
+
+### Added
+
+- **`obscrawl pdf <url>`** — renders the page in a fresh engine session
+  and writes a browser-grade PDF (print-background on). Flow: spawn
+  `obscura serve` on a scanned free port (ready-file handshake, up to 12
+  port candidates for Windows reserved ranges), browser-level CDP
+  WebSocket, `Target.createTarget` + flattened `Target.attachToTarget`,
+  `Page.navigate`, readyState polling, `Page.printToPDF`, target cleanup,
+  engine process terminated.
+- `cdp.rs` — minimal CDP client (raw HTTP discovery + WebSocket JSON-RPC
+  over tungstenite; no browser, no Node, no TLS dep needed for ws://).
+- `--extract contacts` for fetch: emails and social/profile links from a
+  page, as JSON.
+- **Session pool** (`crawl --sessions workers.json`, also on the MCP crawl
+  tool): worker identities (proxy/user-agent/timezone/storage-dir/stealth)
+  rotated round-robin. Storage-dir gives each worker an isolated cookie
+  jar via the engine's `--storage-dir`.
+- **Pagination walker**: `crawl --follow "a[rel=next]"` asks each page for
+  the next-page link and queues it with priority.
+- **crawl-delay from robots.txt**: raw robots.txt regex-parsed, raises the
+  per-host pacing floor.
+- **Change tracking**: pages content-hashed; re-crawls skip rewriting
+  unchanged pages. `--no-track-changes` disables.
+- **`obscrawl llms <url>`**: local llms.txt generator (map + page
+  summaries, no cloud calls).
+
+### Decisions
+
+- The CDP client is deliberately minimal (no TLS features, no event
+  queue): it speaks only the handful of domains ObsCrawl needs. Deeper
+  automation belongs to `obscura serve` + upstream CDP clients
+  (Puppeteer/Playwright connect natively).
+
 ## 0.8.0 — 2026-12-07
 
 Automation sessions, pagination, change tracking, contacts, llms.txt and

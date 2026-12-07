@@ -1,6 +1,6 @@
 [package]
 name = "obscrawl"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 rust-version = "1.80"
 description = "Firecrawl-style site crawling on the Obscura engine — a unified CLI over a fast Rust headless browser, built for AI agents"
@@ -11,12 +11,14 @@ categories = ["command-line-utilities"]
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 texting_robots = "0.2"
 tiny_http = "0.12"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 url = "2"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 

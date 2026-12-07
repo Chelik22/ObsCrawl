@@ -5,6 +5,7 @@
 //! stay in one list, driven by one binary.
 
 mod act;
+mod cdp;
 mod crawl;
 mod engine;
 mod fetch;
@@ -20,6 +21,7 @@ mod util;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use anyhow::Context as _;
 use crate::sessions::SessionPool;
 use clap::{Parser, Subcommand};
 
@@ -270,6 +272,27 @@ enum Commands {
         #[arg(long, default_value = "obscrawl-pack.zip")]
         out: PathBuf,
     },
+    /// Render a page to PDF through a live engine session (CDP)
+    Pdf {
+        url: String,
+        /// Output PDF path
+        #[arg(long, short = 'o', default_value = "page.pdf")]
+        output: PathBuf,
+        /// Navigation timeout in seconds
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+        /// User-Agent header override sent by the engine
+        #[arg(long)]
+        user_agent: Option<String>,
+        /// Proxy URL passed to the engine
+        #[arg(long)]
+        proxy: Option<String>,
+        /// Engine timezone, e.g. Europe/Berlin (OBSCURA_TIMEZONE; works on Linux hosts)
+        #[arg(long)]
+        timezone: Option<String>,
+    },
     /// Report where the engine is and whether it answers
     Doctor,
 }
@@ -466,6 +489,34 @@ fn main() -> anyhow::Result<()> {
             eprintln!("saved {}", output.display());
             Ok(())
         }
+        Commands::Pdf {
+            url,
+            output,
+            timeout,
+            stealth,
+            user_agent,
+            proxy,
+            timezone,
+        } => {
+            let (bytes, pages) = cdp::pdf_via_cdp(
+                &engine,
+                &url,
+                timeout,
+                stealth,
+                user_agent.as_deref(),
+                proxy.as_deref(),
+            )
+            .map_err(anyhow::Error::msg)?;
+            std::fs::write(&output, &bytes)
+                .with_context(|| format!("writing {}", output.display()))?;
+            eprintln!(
+                "saved {} ({} bytes{})",
+                output.display(),
+                bytes.len(),
+                pages.map(|p| format!(", {p} pages")).unwrap_or_default()
+            );
+            Ok(())
+        }
         Commands::Act {
             url,
             actions,
@@ -500,6 +551,33 @@ fn main() -> anyhow::Result<()> {
             workers,
             allow_remote,
         }),
+        Commands::Pdf {
+            url,
+            output,
+            timeout,
+            stealth,
+            user_agent,
+            proxy,
+            timezone,
+        } => {
+            let (bytes, pages) = cdp::pdf_via_cdp(
+                &engine,
+                &url,
+                timeout,
+                stealth,
+                user_agent.as_deref(),
+                proxy.as_deref(),
+            )?;
+            std::fs::write(&output, &bytes)
+                .with_context(|| format!("writing {}", output.display()))?;
+            eprintln!(
+                "saved {} ({} bytes{})",
+                output.display(),
+                bytes.len(),
+                pages.map(|p| format!(", {p} pages")).unwrap_or_default()
+            );
+            Ok(())
+        }
         Commands::Doctor => {
             println!("engine: {}", engine.display());
             println!("version: {}", engine::engine_version(&engine));

@@ -119,6 +119,8 @@ Global flag for every command: `--engine <path>` (`-e <path>`).
 | `obscrawl act <url>` | Run ordered actions inside one page session | `--action click:<css>\|scroll:<px\|bottom>\|wait:<ms>\|eval:<js>` (repeatable), `--screenshot <png>`, `--timeout <s>` (45), `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | Start MCP server over stdio (JSON-RPC 2.0) | Exposes `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
 | `obscrawl serve` | Start local HTTP control API | `--host` (`127.0.0.1`), `--port` (8090), `--workers` (4), `--allow-remote` |
+| `obscrawl pdf <url>` | Browser-grade page-to-PDF via a live engine session | `--output <pdf>` (`page.pdf`), `--stealth`, `--user-agent`, `--proxy`, `--timeout` (45) |
+| `obscrawl llms <url>` | Generate a local llms.txt (map + page summaries) | `--limit` (20), `--output` (`llms.txt`), `--stealth`, `--proxy` |
 | `obscrawl doctor` | Print resolved engine path, version, and `OBSCURA_BIN` | None |
 
 Anti-bot toolkit: `--proxy <url>` and `--timezone <tz>` (engine timezone,
@@ -242,15 +244,18 @@ Shipped:
 - **0.2.4:** MCP `act` screenshot `..` guard, lock-free `robots.txt` fetch, matching UA parsing.
 - **0.3.0 / 0.4.0:** Added `search` (`wikipedia` + `ddg`) in 0.3.0, removed it in 0.4.0 after live testing showed bot throttling and captchas across keyless public backends.
 - **0.5.0:** `obscrawl serve` local HTTP control API (`/health`, `/`, `/v1/<tool>`), tool-name validation before engine lookup.
+- **0.5.1:** `fetch --main-content` (probe eval finds the article container).
+- **0.6.0:** Antibot escalation ladder (plain to stealth to stealth+settle), block-page detection, `--proxy` on every tool.
+- **0.7.0:** `--timezone` (OBSCURA_TIMEZONE passthrough, effective on Linux hosts).
+- **0.8.0:** Session pool (`--sessions`), pagination walker (`--follow`), crawl-delay, change tracking, contacts extraction, `llms.txt`, RAG-pack.
+- **0.9.0:** `obscrawl pdf` browser-grade PDF via a minimal CDP client.
 
 Planned:
 
 - Self-hosted SearXNG backend (`obscrawl search --backend searxng --searx-url http://localhost:8080`).
-- Batch endpoints over a persistent engine session and multi-step `act` round-trips via CDP.
-- ~~Automatic main-content detection via selector probing in one engine eval~~ — shipped in 0.5.1 as `fetch --main-content` (probe eval, then the dump is taken with the winning `--selector`; heuristic, two engine calls).
-- Table extraction (HTML tables to CSV/JSON in page V8) and contact extraction from Markdown dumps.
-- `Crawl-delay` parsing from raw `robots.txt`, content-hash change tracking, and pagination walking (`--follow`).
-- PDF export, local `llms.txt` generation, RAG zip packaging, and page title metadata in `firecrawl-json`.
+- Batch endpoints over a persistent engine session; PDF for crawl pages (per-page PDF works today via `obscrawl pdf`).
+- Table extraction (HTML tables to CSV/JSON in page V8).
+- Locale emulation flag (upstream engine work).
 
 ### Automation sessions (the Playwright and Selenium analog)
 
