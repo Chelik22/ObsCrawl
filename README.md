@@ -97,7 +97,7 @@ Global flag for every command: `--engine <path>` (`-e <path>`).
 
 | Command | Purpose | Flags and defaults (from `src/main.rs`) |
 |---|---|---|
-| `obscrawl fetch <url>` | Fetch one URL and write a dump or eval result | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json` (default `markdown`), `--eval <js>`, `--selector <css>`, `--user-agent <ua>`, `--wait <s>` (optional; omit for smart fetch), `--timeout <s>` (45), `--stealth`, `--output <file>`, `--raw` |
+| `obscrawl fetch <url>` | Fetch one URL and write a dump or eval result | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json` (default `markdown`), `--eval <js>`, `--selector <css>`, `--main-content` (probe the article container, dump only it), `--user-agent <ua>`, `--wait <s>` (optional; omit for smart fetch), `--timeout <s>` (45), `--stealth`, `--output <file>`, `--raw` |
 | `obscrawl scrape <url>...` | Scrape multiple URLs in parallel via `obscura scrape` | `--concurrency <n>` (10), `--format <fmt>` (default `json`, passed to engine), `--eval <js>`, `--timeout <s>` (45), `--stealth`, `--user-agent <ua>` |
 | `obscrawl crawl <url>` | Breadth-first crawl into `<out>/<slug>.md` + `index.json` | `--limit <n>` (100), `--max-depth <n>` (3), `--concurrency <n>` (6), `--delay <ms>` (250), `--wait <s>` (optional), `--out <dir>` (`obscrawl-out`), `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--timeout <s>` (45), `--stealth`, `--user-agent <ua>`, `--ignore-robots` |
 | `obscrawl map <url>` | List URLs from `sitemap.xml` (including sitemap index) and homepage links | `--limit <n>` (500), `--search <text>`, `--timeout <s>` (30) |
@@ -203,7 +203,7 @@ Planned:
 
 - Self-hosted SearXNG backend (`obscrawl search --backend searxng --searx-url http://localhost:8080`).
 - Batch endpoints over a persistent engine session and multi-step `act` round-trips via CDP.
-- Automatic main-content detection via selector probing in one engine eval.
+- ~~Automatic main-content detection via selector probing in one engine eval~~ — shipped in 0.5.1 as `fetch --main-content` (probe eval, then the dump is taken with the winning `--selector`; heuristic, two engine calls).
 - Table extraction (HTML tables to CSV/JSON in page V8) and contact extraction from Markdown dumps.
 - `Crawl-delay` parsing from raw `robots.txt`, content-hash change tracking, and pagination walking (`--follow`).
 - PDF export, local `llms.txt` generation, RAG zip packaging, and page title metadata in `firecrawl-json`.

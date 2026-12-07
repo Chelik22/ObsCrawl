@@ -97,7 +97,7 @@ obscrawl act https://example.com \
 
 | Команда | Назначение | Флаги и значения по умолчанию (из `src/main.rs`) |
 |---|---|---|
-| `obscrawl fetch <url>` | Загрузить один URL и вывести дамп или результат eval | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json` (`markdown`), `--eval <js>`, `--selector <css>`, `--user-agent <ua>`, `--wait <s>` (необязательно; без него работает smart fetch), `--timeout <s>` (45), `--stealth`, `--output <файл>`, `--raw` |
+| `obscrawl fetch <url>` | Загрузить один URL и вывести дамп или результат eval | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json` (`markdown`), `--eval <js>`, `--selector <css>`, `--main-content` (найти контейнер статьи и дампить только его), `--user-agent <ua>`, `--wait <s>` (необязательно; без него работает smart fetch), `--timeout <s>` (45), `--stealth`, `--output <файл>`, `--raw` |
 | `obscrawl scrape <url>...` | Параллельный скрейпинг списка URL через `obscura scrape` | `--concurrency <n>` (10), `--format <fmt>` (`json`, уходит в движок), `--eval <js>`, `--timeout <s>` (45), `--stealth`, `--user-agent <ua>` |
 | `obscrawl crawl <url>` | Обход в ширину (BFS) в `<out>/<slug>.md` + `index.json` | `--limit <n>` (100), `--max-depth <n>` (3), `--concurrency <n>` (6), `--delay <ms>` (250), `--wait <s>`, `--out <папка>` (`obscrawl-out`), `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--timeout <s>` (45), `--stealth`, `--user-agent <ua>`, `--ignore-robots` |
 | `obscrawl map <url>` | Список URL из `sitemap.xml` (включая sitemap index) и главной страницы | `--limit <n>` (500), `--search <текст>`, `--timeout <s>` (30) |
@@ -203,7 +203,7 @@ npx skills add Chelik22/ObsCrawl --skill obscrawl -a <ваш-агент>
 
 - Поиск через локальный SearXNG (`obscrawl search --backend searxng --searx-url http://localhost:8080`).
 - Батч-эндпоинты поверх долгоживущей сессии движка и многошаговые `act` через CDP.
-- Автовыбор главного контента страницы через пробный eval селекторов.
+- ~~Автовыбор главного контента страницы через пробный eval селекторов~~ — готово в 0.5.1 как `fetch --main-content` (пробный eval, затем дамп с `--selector <победитель>`; эвристика, два вызова движка).
 - Выгрузка HTML-таблиц в CSV/JSON внутри V8 и поиск контактов в Markdown.
 - Учёт `Crawl-delay` из сырого `robots.txt`, отслеживание изменений по хэшу контента и обход пагинации (`--follow`).
 - Экспорт в PDF, локальный генератор `llms.txt`, сборка RAG-архива в zip и передача `title` в `firecrawl-json`.

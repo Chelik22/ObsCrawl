@@ -6,6 +6,27 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.5.1 — 2026-12-07
+
+Automatic main-content detection for `fetch` — the Firecrawl
+"onlyMainContent" analog, closed without an HTML parser in the CLI.
+
+### Added
+
+- **`fetch --main-content`.** One sync engine eval probes 17 common
+  content containers (`article`, `.entry-content`, `main`, `[role=main]`,
+  `#mw-content-text`, `.mw-parser-output`, ...) by visible text length,
+  then refines downwards (a descendant holding most of the text wins) and
+  re-fetches the dump with `--selector <winner>`. Guards: winner must be
+  500+ chars and not cover ~the whole page (wrapper), probe output is
+  validated against the candidate list (injected junk is refused), and a
+  "none" result falls back to the full page. An explicit `--selector`
+  always wins; the MCP fetch tool exposes `main_content` too.
+- Costs and limits (documented): the probe is a second engine call (~one
+  page load), and the size win depends on the site — pages that are
+  mostly article text shrink little, nav-heavy pages shrink a lot. The
+  probe is sync-only JS, enforced by a test.
+
 ## 0.5.0 — 2026-12-07
 
 `serve`: a local HTTP control API over the same tools the MCP server and

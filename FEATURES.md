@@ -27,7 +27,7 @@ features, all listed at the bottom with a verdict each.
 |---|---|---|---|
 | One URL → Markdown | ✅ `scrape` | ✅ `fetch` | parity |
 | Output formats | markdown, html, rawHtml, links | markdown, html, text, links, assets, original + `--eval <js>` | parity+ |
-| Main-content extraction (drop nav/footers) | ✅ default on, `--full-page` to disable | ⚠️ `fetch --selector <css>` since 0.2.0 (engine-side CSS narrowing; no automatic article detection) | **Gap 1 — partially closed; automatic detection still open** |
+| Main-content extraction (drop nav/footers) | ✅ default on, `--full-page` to disable | ✅ `fetch --main-content` since 0.5.1 (probe eval picks the container; heuristic, opt-in) | **closed** (heuristic, not Firecrawl-grade extraction) |
 | Many URLs in parallel | ✅ `-c 16` | ✅ `scrape --concurrency` | parity |
 | Firecrawl-shaped JSON envelope | ✅ | ⚠️ own JSON shape | **Gap 2 — optional** |
 | User-Agent override | ✅ `--user-agent` | ✅ since 0.2.0 (fetch/scrape/crawl/screenshot/act) | closed |
@@ -78,16 +78,16 @@ features, all listed at the bottom with a verdict each.
 
 ## Remaining gaps after 0.2.0
 
-1. **Main-content extraction** — `fetch --selector <css>` (0.2.0) narrows
-   dumps via the engine, but automatic "give me the article, not the
-   nav/footers" detection still needs a real HTML-parsing decision (see the
-   CHANGELOG note on keeping ObsCrawl HTML-parser-free).
-2. **Firecrawl-shaped JSON envelope** — drop-in compatibility for tooling
-   that already speaks Firecrawl. Cheap to add as `scrape --format
-   firecrawl-json`.
-3. **`serve` (HTTP API) + batch scrape** — long-running engine session with
-   a `/v2`-style API. Also unlocks multi-step `act` text round-trips via
-   CDP (awaited results).
+1. ~~**Main-content extraction**~~ — closed by `fetch --main-content`
+   (0.5.1): probe eval + `--selector`, no HTML parser needed. The
+   heuristic is lighter than Firecrawl's readability stack; deep edge
+   cases (markup-heavy articles) may still leak navigation text.
+2. **Firecrawl-shaped JSON envelope** — ✅ `--format firecrawl-json`
+   shipped in 0.2.3 (success / data.markdown / data.metadata; title and
+   real status code stay `null`).
+3. **`serve` (HTTP API) + batch scrape** — ✅ `obscrawl serve` shipped in
+   0.5.0. Remaining on top: batch endpoints over a long-lived engine
+   session and CDP-driven multi-step `act`.
 
 Deliberately not planned: web search (Firecrawl Local has no offline search
 either — its search is a cloud call), LLM extract/`json`/`summary` (the

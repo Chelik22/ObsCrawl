@@ -50,6 +50,9 @@ enum Commands {
         /// CSS selector to narrow the dump to part of the page
         #[arg(long)]
         selector: Option<String>,
+        /// Detect the main content container and dump only it
+        #[arg(long)]
+        main_content: bool,
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
@@ -204,6 +207,7 @@ fn main() -> anyhow::Result<()> {
             format,
             eval,
             selector,
+            main_content,
             user_agent,
             wait,
             timeout,
@@ -217,6 +221,7 @@ fn main() -> anyhow::Result<()> {
                 format,
                 eval,
                 selector,
+                main_content,
                 user_agent,
                 wait_secs: wait,
                 timeout_secs: timeout,

@@ -9,7 +9,7 @@ use std::io::Read;
 use std::sync::Arc;
 use std::thread;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::json;
 use tiny_http::{Response, Server};
 

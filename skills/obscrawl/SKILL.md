@@ -30,6 +30,9 @@ obscrawl fetch https://example.com/page --format firecrawl-json
 # Narrow to the article (engine-side CSS selector)
 obscrawl fetch https://example.com/post --selector article
 
+# Detect the main content container automatically (probe eval, dumps only it)
+obscrawl fetch https://example.com/post --main-content
+
 # Raw page HTML / plain text / link list / raw body
 obscrawl fetch <url> --format html|text|links|assets|original
 

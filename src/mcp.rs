@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use crate::act;
 use crate::crawl::{self, CrawlOptions};
 use crate::engine;
+use crate::fetch::{pick_main_content_selector, MAIN_CONTENT_PROBE_JS};
 use crate::map;
 use crate::util::{cleanup_markdown, firecrawl_envelope};
 
@@ -132,6 +133,7 @@ fn tool_specs() -> Value {
                     "url": { "type": "string", "description": "Absolute http(s) URL" },
                     "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "assets", "original", "firecrawl-json"], "default": "markdown" },
                     "selector": { "type": "string", "description": "CSS selector to narrow the dump (e.g. `article`)" },
+                    "main_content": { "type": "boolean", "description": "Detect the main content container (probe eval) and dump only it", "default": false },
                     "user_agent": { "type": "string" },
                     "wait": { "type": "integer", "description": "Fixed post-load settle, seconds. Omit for adaptive (up to 5 s); lower is faster" },
                     "timeout": { "type": "integer", "description": "Seconds", "default": 45 },
@@ -295,6 +297,18 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
             }
             let wait_arg = args.get("wait").and_then(Value::as_u64);
             let markdown_ish = format == "markdown" || format == "firecrawl-json";
+            let mut selector = arg_str(args, "selector");
+            if arg_bool(args, "main_content") && selector.is_none() && markdown_ish {
+                let probe = engine::fetch_eval(
+                    &engine,
+                    &url,
+                    MAIN_CONTENT_PROBE_JS,
+                    timeout,
+                    stealth,
+                    ua.as_deref(),
+                )?;
+                selector = pick_main_content_selector(probe.trim());
+            }
             let mut body = if markdown_ish && wait_arg.is_none() {
                 engine::fetch_markdown_auto(
                     &engine,
@@ -302,7 +316,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     timeout,
                     stealth,
                     ua.as_deref(),
-                    arg_str(args, "selector").as_deref(),
+                    selector.as_deref(),
                 )?
             } else {
                 engine::fetch_page(
@@ -316,7 +330,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     timeout,
                     stealth,
                     ua.as_deref(),
-                    arg_str(args, "selector").as_deref(),
+                    selector.as_deref(),
                     wait_arg,
                 )?
             };
