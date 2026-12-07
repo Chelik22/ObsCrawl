@@ -30,9 +30,13 @@ fetched Habr in 1.3 s, because the page is server-rendered. Pages that
 need JavaScript rendering are where the numbers above apply.
 
 ObsCrawl has no network stack of its own: every request goes through the
-obscura binary, so transport, SSRF protection and stealth mode are the
-engine's. Inspired by Firecrawl, not affiliated; "Firecrawl" is a
-trademark of its owner.
+obscura binary, so transport and SSRF protection for network addresses are
+the engine's. Two things are ObsCrawl's own guards: only `http(s)` URLs
+are accepted (`file://` and other schemes are refused before the engine
+runs), and `act`/`--eval` execute JavaScript you provide in the fetched
+page's context, so point them only at pages you trust with that script.
+Inspired by Firecrawl, not affiliated; "Firecrawl" is a trademark of its
+owner.
 
 ## Install
 
@@ -81,8 +85,8 @@ obscrawl screenshot https://example.com -o page.png
 
 | Command | What it does | Notable flags |
 |---|---|---|
-| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original`, `--selector <css>`, `--eval <js>`, `--wait <s>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
-| `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl fetch <url>` | One URL as a dump | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json`, `--selector <css>`, `--eval <js>`, `--wait <s>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json`, one engine call per page | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--wait <s>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | URL inventory from sitemap.xml (incl. sitemap index) + homepage links | `--limit`, `--search <text>`, `--timeout <s>` |
 | `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
@@ -106,11 +110,29 @@ shell:
 }
 ```
 
-Tools map one-to-one to the commands above; results come back as text
+Tools map to the commands above (`scrape` in the MCP server runs
+sequentially in-process); results come back as text
 content, errors as `isError` results, and `screenshot` returns the PNG
 path. Example agent call: `act` with
 `["click:#cookie-accept", "wait:500", "scroll:bottom"]` and a screenshot
 path — the agent gets the page state after the interactions.
+
+## Install as an agent skill
+
+MCP is not the only way to teach agents ObsCrawl. The repo ships an
+[Agent Skills](https://agentskills.io) skill — `skills/obscrawl/SKILL.md`
+— a format read natively by Claude Code, Codex CLI, Cursor, Gemini CLI,
+Copilot, Cline, Antigravity, OpenCode and others. Install it with the
+skills CLI:
+
+```bash
+npx skills add Chelik22/ObsCrawl --skill obscrawl -a <your-agent>
+```
+
+or copy `skills/obscrawl/` into your runtime's skills directory. To hand
+the whole setup to an AI agent as a single task, give it
+[INSTALL-FOR-AI-AGENTS.md](INSTALL-FOR-AI-AGENTS.md) — it walks through
+files, binary, and verification on its own.
 
 ## Crawling behaviour
 

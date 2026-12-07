@@ -14,7 +14,7 @@ use crate::act;
 use crate::crawl::{self, CrawlOptions};
 use crate::engine;
 use crate::map;
-use crate::util::cleanup_markdown;
+use crate::util::{cleanup_markdown, firecrawl_envelope};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
@@ -56,20 +56,35 @@ pub fn handle_message(msg: &Value) -> Option<Value> {
     }
 
     match method {
-        "initialize" => Some(ok_response(
-            id,
-            json!({
-                "protocolVersion": msg
-                    .pointer("/params/protocolVersion")
-                    .and_then(Value::as_str)
-                    .unwrap_or(PROTOCOL_VERSION),
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": {
-                    "name": "obscrawl",
-                    "version": env!("CARGO_PKG_VERSION"),
-                }
-            }),
-        )),
+        "initialize" => {
+            // Echo the client's protocol version only when it is a plausible
+            // spec date; otherwise answer with the version we implement.
+            let requested = msg
+                .pointer("/params/protocolVersion")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let looks_like_spec_date = requested.len() == 10
+                && requested.as_bytes().iter().enumerate().all(|(i, b)| match i {
+                    4 | 7 => *b == b'-',
+                    _ => b.is_ascii_digit(),
+                });
+            let version = if looks_like_spec_date {
+                requested
+            } else {
+                PROTOCOL_VERSION
+            };
+            Some(ok_response(
+                id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": {
+                        "name": "obscrawl",
+                        "version": env!("CARGO_PKG_VERSION"),
+                    }
+                }),
+            ))
+        }
         "ping" => Some(ok_response(id, json!({}))),
         "tools/list" => Some(ok_response(id, json!({ "tools": tool_specs() }))),
         "tools/call" => {
@@ -115,7 +130,7 @@ fn tool_specs() -> Value {
                 "type": "object",
                 "properties": {
                     "url": { "type": "string", "description": "Absolute http(s) URL" },
-                    "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "assets", "original"], "default": "markdown" },
+                    "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "assets", "original", "firecrawl-json"], "default": "markdown" },
                     "selector": { "type": "string", "description": "CSS selector to narrow the dump (e.g. `article`)" },
                     "user_agent": { "type": "string" },
                     "wait": { "type": "integer", "description": "Fixed post-load settle, seconds. Omit for adaptive (up to 5 s); lower is faster" },
@@ -133,7 +148,7 @@ fn tool_specs() -> Value {
                 "type": "object",
                 "properties": {
                     "urls": { "type": "array", "items": { "type": "string" }, "description": "Absolute http(s) URLs" },
-                    "format": { "type": "string", "enum": ["markdown", "html", "text", "links"], "default": "markdown" },
+                    "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "firecrawl-json"], "default": "markdown" },
                     "user_agent": { "type": "string" },
                     "timeout": { "type": "integer", "default": 45 },
                     "stealth": { "type": "boolean", "default": false }
@@ -220,6 +235,17 @@ fn arg_str(args: &Value, key: &str) -> Option<String> {
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
+/// MCP callers may pass write paths; refuse anything that escapes its
+/// intended directory via `..` components.
+fn reject_parent_dir(path: &std::path::Path, what: &str) -> Result<()> {
+    for component in path.components() {
+        if component == std::path::Component::ParentDir {
+            anyhow::bail!("{what}: parent-directory components are not allowed");
+        }
+    }
+    Ok(())
+}
+
 fn arg_usize(args: &Value, key: &str) -> Option<usize> {
     args.get(key).and_then(Value::as_u64).map(|v| v as usize)
 }
@@ -247,12 +273,21 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
         "fetch" => {
             let url = arg_str(args, "url").context("fetch: url is required")?;
             let format = arg_str(args, "format").unwrap_or_else(|| "markdown".into());
-            let valid = ["markdown", "html", "text", "links", "assets", "original"];
+            let valid = [
+                "markdown",
+                "html",
+                "text",
+                "links",
+                "assets",
+                "original",
+                "firecrawl-json",
+            ];
             if !valid.contains(&format.as_str()) {
                 anyhow::bail!("fetch: unsupported format {format}; valid: {}", valid.join(", "));
             }
             let wait_arg = args.get("wait").and_then(Value::as_u64);
-            let mut body = if format == "markdown" && wait_arg.is_none() {
+            let markdown_ish = format == "markdown" || format == "firecrawl-json";
+            let mut body = if markdown_ish && wait_arg.is_none() {
                 engine::fetch_markdown_auto(
                     &engine,
                     &url,
@@ -265,7 +300,11 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 engine::fetch_page(
                     &engine,
                     &url,
-                    &format,
+                    if format == "firecrawl-json" {
+                        "markdown"
+                    } else {
+                        &format
+                    },
                     timeout,
                     stealth,
                     ua.as_deref(),
@@ -273,9 +312,13 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                     wait_arg,
                 )?
             };
-            if format == "markdown" && !arg_bool(args, "raw") {
+            if markdown_ish && !arg_bool(args, "raw") {
                 let base = url::Url::parse(&url).context("fetch: url does not parse")?;
                 body = cleanup_markdown(&body, &base);
+            }
+            if format == "firecrawl-json" {
+                let envelope = firecrawl_envelope(&url, &body);
+                return Ok(serde_json::to_string_pretty(&envelope)?);
             }
             Ok(body)
         }
@@ -289,10 +332,16 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 anyhow::bail!("scrape: urls must be a non-empty array");
             }
             let format = arg_str(args, "format").unwrap_or_else(|| "markdown".into());
+            let valid = ["markdown", "html", "text", "links", "firecrawl-json"];
+            if !valid.contains(&format.as_str()) {
+                anyhow::bail!("scrape: unsupported format {format}; valid: {}", valid.join(", "));
+            }
+            let mut envelopes: Vec<Value> = Vec::new();
             let mut out = String::new();
             for item in urls {
                 let url = item.as_str().context("scrape: urls items must be strings")?;
-                let body = if format == "markdown" {
+                let markdown_ish = format == "markdown" || format == "firecrawl-json";
+                let body = if markdown_ish {
                     engine::fetch_markdown_auto(
                         &engine,
                         url,
@@ -313,7 +362,14 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                         args.get("wait").and_then(Value::as_u64),
                     )?
                 };
-                out.push_str(&format!("## {url}\n\n{}\n\n", body.trim()));
+                if format == "firecrawl-json" {
+                    envelopes.push(firecrawl_envelope(url, body.trim()));
+                } else {
+                    out.push_str(&format!("## {url}\n\n{}\n\n", body.trim()));
+                }
+            }
+            if format == "firecrawl-json" {
+                return Ok(serde_json::to_string_pretty(&Value::Array(envelopes))?);
             }
             Ok(out)
         }
@@ -322,6 +378,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             let out_dir = arg_str(args, "out_dir")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| std::env::temp_dir().join("obscrawl-mcp-crawl"));
+            reject_parent_dir(&out_dir, "crawl: out_dir")?;
             let include = arg_str(args, "include")
                 .map(|p| regex::Regex::new(&p))
                 .transpose()
@@ -373,6 +430,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
             let output = arg_str(args, "output")
                 .map(PathBuf::from)
                 .unwrap_or_else(default_png_path);
+            reject_parent_dir(&output, "screenshot: output")?;
             engine::screenshot(&engine, &url, &output, timeout, stealth, ua.as_deref())?;
             Ok(format!(
                 "saved {} ({} bytes)",
@@ -426,7 +484,6 @@ fn run_act_tool(
     let js = act::compose_js(actions)?;
     let mut cmd = std::process::Command::new(engine);
     cmd.arg("fetch")
-        .arg(url)
         .arg("--eval")
         .arg(&js)
         .arg("--quiet")
@@ -440,6 +497,7 @@ fn run_act_tool(
     if let Some(png) = screenshot {
         cmd.arg("--screenshot").arg(png);
     }
+    cmd.arg("--").arg(url);
     let captured = engine::run_captured(&mut cmd, engine::engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         anyhow::bail!("act failed for {url}: {}", captured.stderr_tail.trim());

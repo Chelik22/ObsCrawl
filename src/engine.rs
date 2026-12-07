@@ -65,6 +65,21 @@ pub struct Captured {
     pub stderr_tail: String,
 }
 
+/// Only http(s) may be fetched: the engine also accepts `file://`, which
+/// would turn fetch/MCP into a local-file reader for a prompt-injected
+/// agent. This is ObsCrawl's own guard — the engine's SSRF shield only
+/// covers network addresses, not schemes.
+pub fn ensure_http_url(url: &str) -> Result<()> {
+    let parsed = url::Url::parse(url).context("invalid URL")?;
+    match parsed.scheme() {
+        "http" | "https" => Ok(()),
+        other => bail!(
+            "only http(s) URLs are supported, got scheme '{other}'; \
+             file and other schemes are blocked"
+        ),
+    }
+}
+
 /// Spawn, stream-capture stdout/stderr on reader threads (no pipe-buffer
 /// deadlocks on large dumps), kill past the deadline.
 pub fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
@@ -100,8 +115,13 @@ pub fn run_captured(cmd: &mut Command, timeout: Duration) -> Result<Captured> {
     let stdout = stdout_handle.join().unwrap_or_default();
     let mut stderr = stderr_handle.join().unwrap_or_default();
     // Keep only the last lines: engine banners and errors live at the end.
+    // Cut on a char boundary: engine stderr is not guaranteed ASCII and a
+    // byte-boundary slice would panic mid-multi-byte-character.
     if stderr.len() > 800 {
-        let cut = stderr.len() - 800;
+        let mut cut = stderr.len() - 800;
+        while cut > 0 && !stderr.is_char_boundary(cut) {
+            cut -= 1;
+        }
         let boundary = stderr[cut..]
             .find('\n')
             .map(|i| cut + i + 1)
@@ -129,9 +149,9 @@ pub fn fetch_page(
     selector: Option<&str>,
     wait_secs: Option<u64>,
 ) -> Result<String> {
+    ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
-        .arg(url)
         .args(["--dump", dump, "--quiet"])
         .args(["--timeout", &timeout_secs.max(1).to_string()]);
     if stealth {
@@ -146,6 +166,9 @@ pub fn fetch_page(
     if let Some(wait) = wait_secs {
         cmd.args(["--wait", &wait.to_string()]);
     }
+    // `--` ends the flag section: a URL like `-x` can never be parsed as a
+    // flag by the engine.
+    cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
@@ -219,10 +242,12 @@ pub fn fetch_eval(
     stealth: bool,
     user_agent: Option<&str>,
 ) -> Result<String> {
+    ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
-        .arg(url)
-        .args(["--eval", eval, "--quiet"])
+        .arg("--eval")
+        .arg(eval)
+        .arg("--quiet")
         .args(["--timeout", &timeout_secs.max(1).to_string()]);
     if stealth {
         cmd.arg("--stealth");
@@ -230,6 +255,7 @@ pub fn fetch_eval(
     if let Some(ua) = user_agent {
         cmd.args(["--user-agent", ua]);
     }
+    cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
@@ -250,9 +276,9 @@ pub fn screenshot(
     stealth: bool,
     user_agent: Option<&str>,
 ) -> Result<String> {
+    ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
     cmd.arg("fetch")
-        .arg(url)
         .arg("--screenshot")
         .arg(output)
         .args(["--timeout", &timeout_secs.max(1).to_string()])
@@ -263,6 +289,7 @@ pub fn screenshot(
     if let Some(ua) = user_agent {
         cmd.args(["--user-agent", ua]);
     }
+    cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
     if !captured.status_ok {
         bail!(
@@ -277,12 +304,12 @@ pub fn screenshot(
 }
 
 /// `obscura --version`, tolerating builds that do not implement it.
+/// Bounded so a hung engine cannot hang `doctor`.
 pub fn engine_version(engine: &PathBuf) -> String {
-    let output = Command::new(engine).arg("--version").output();
-    match output {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .to_string(),
+    let mut cmd = Command::new(engine);
+    cmd.arg("--version");
+    match run_captured(&mut cmd, Duration::from_secs(3)) {
+        Ok(captured) if captured.status_ok => captured.stdout.trim().to_string(),
         _ => "version unknown".to_string(),
     }
 }

@@ -106,7 +106,6 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
         let js = compose_js(&args.actions)?;
         let mut cmd = std::process::Command::new(engine);
         cmd.arg("fetch")
-            .arg(&args.url)
             .arg("--eval")
             .arg(&js)
             .arg("--quiet")
@@ -120,6 +119,7 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
         if let Some(png) = &args.screenshot {
             cmd.arg("--screenshot").arg(png);
         }
+        cmd.arg("--").arg(&args.url);
         let captured = engine::run_captured(&mut cmd, engine::engine_timeout(args.timeout_secs))?;
         if !captured.status_ok {
             anyhow::bail!(

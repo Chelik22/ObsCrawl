@@ -1,0 +1,6 @@
+setup_concurrency,setup_time_s,setup_peak_mb,tool,run,note
+c10,9.45,384,obscrawl 0.2.2,run4-2026-12-07,crawl quotes.toscrape.com --limit 20 --concurrency 10
+c10,12.39,871,firecrawl-local 0.1.1 + Chrome,run4-2026-12-07,crawl quotes.toscrape.com --limit 20 --concurrency 10 --browser always
+c20,7.78,758,obscrawl 0.2.2,run4-2026-12-07,crawl quotes.toscrape.com --limit 20 --concurrency 20
+c5,5.33,231,obscrawl 0.2.2,run2-2026-12-07,crawl quotes.toscrape.com --limit 5 (single-call crawl)
+c5,6.68,744,firecrawl-local 0.1.1 + Chrome,run2-2026-12-07,crawl quotes.toscrape.com --limit 5 --browser always

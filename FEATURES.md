@@ -10,7 +10,7 @@ has today, and what we plan to take. Compared against **Firecrawl Local
 
 Short version: ObsCrawl is at parity with Firecrawl Local on the core
 `scrape` / `crawl` / `map` surface, ahead of it in a few places (politeness
-delay, `index.json`, no Chrome, MIT), and behind it in five concrete
+delay, `index.json`, no Chrome, MIT), and behind it in three concrete
 features, all listed at the bottom with a verdict each.
 
 ## Status legend

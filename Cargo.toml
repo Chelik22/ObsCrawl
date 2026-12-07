@@ -1,8 +1,8 @@
 [package]
 name = "obscrawl"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.80"
 description = "Firecrawl-style site crawling on the Obscura engine — a unified CLI over a fast Rust headless browser, built for AI agents"
 license = "MIT"
 repository = "https://github.com/Chelik22/ObsCrawl"

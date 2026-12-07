@@ -6,7 +6,10 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## 0.2.3 — 2026-12-07
+
+Hardening release from an independent audit, plus the end of the shim
+bridge.
 
 ### Removed
 
@@ -16,6 +19,54 @@ Format follows Keep a Changelog; versions follow SemVer.
   auto-detection. The bridge served its purpose (it proved Obscura can
   stand in for Chromium, which led to ObsCrawl); the product now stands on
   its own and no README, pitch, or feature table mentions the shim.
+
+### Fixed
+
+- **`file://` reads blocked.** Only http(s) URLs pass the gate now (fetch,
+  scrape, crawl, map, screenshot, act, MCP). Verified:
+  `fetch file:///C:/Windows/win.ini` is refused before the engine runs.
+- **`--` before engine positional arguments** in every spawn, so a URL
+  like `-x` can never be parsed as a flag.
+- **Crawl limit honored exactly.** Batches are capped by the remaining
+  budget and files are written by the main loop after the limit check, so
+  there are no orphan files beyond index.json. Query-pagination slug
+  collisions are gone (the query is part of the slug) and file claims are
+  atomic (`create_new`, no TOCTOU). Verified: `--limit 5` produces exactly
+  5 files and 5 index records.
+- **Link frontier keeps wiki-style URLs.** The Markdown link regex allows
+  one level of balanced parentheses (`/wiki/Python_(programming_language)`
+  used to be truncated at the paren, silently losing ~10% of links on
+  wiki-like sites), and fenced code blocks are stripped before extraction.
+- **UTF-8-safe stderr tail.** The old byte-boundary slice could panic
+  mid-character; a panic there would poison the robots cache and cascade
+  through the whole crawl.
+- **robots.txt fetched with the ObsCrawl user-agent and the start URL's
+  scheme** (previously the engine's default UA, always https).
+- **Real per-host pacing.** `--delay` now genuinely spaces requests to one
+  host at least that far apart. The old code slept per worker, which did
+  nothing at concurrency > 1; an interim slot-reservation rewrite could
+  self-extend a worker's wait forever (live hang, caught by the
+  verification runs) and was replaced by a reserve-once design.
+- `doctor` no longer hangs on a stuck engine (3 s cap on `--version`);
+  engine scrape failures surface as errors instead of `std::process::exit`;
+  MCP `initialize` echoes only plausible protocol dates; MCP crawl/screenshot
+  reject parent-directory escapes in write paths.
+
+### Added
+
+- **`--format firecrawl-json`** for fetch, scrape, and the MCP tools: a
+  Firecrawl-v1-shaped envelope (`success` / `data.markdown` /
+  `data.metadata`) so tooling written against Firecrawl reads ObsCrawl
+  output unchanged. Values we cannot know (title, real status code) are
+  `null`, not invented.
+- Raw scale-run numbers committed to `bench/results-scale.csv`.
+
+### Decisions
+
+- The 1000-char "thin dump" threshold stays (content-blind by design):
+  genuinely tiny pages pay a second engine call, and a JS shell above the
+  threshold with late-rendered content remains a documented blind spot of
+  fast-first — use `--wait` or `act` when in doubt.
 
 ## 0.2.2 — 2026-12-07
 

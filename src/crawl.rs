@@ -3,15 +3,15 @@
 //! One Markdown dump per page: content and the link frontier come from the
 //! same dump (links are extracted from the cleaned Markdown, where they are
 //! already absolute). One engine spawn per page, depth-limited frontier,
-//! robots.txt compliance, per-host politeness.
+//! robots.txt compliance, real per-host pacing.
 //! Scope semantics mirror firecrawl-local: stay under the start path by
 //! default, widen to the whole host with `--entire-domain`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -31,9 +31,9 @@ pub struct CrawlOptions {
     pub timeout_secs: u64,
     pub ignore_robots: bool,
     pub user_agent: Option<String>,
-    /// Fixed post-load settle per fetch, seconds. `None` = engine's adaptive
-    /// settle (returns when the page goes quiet, capped at 5 s) — the safe
-    /// default; a fixed value trades patience for crawl throughput.
+    /// Fixed post-load settle per fetch, seconds. `None` = smart fetch
+    /// (fast-first with the safe re-request); a fixed value trades patience
+    /// for crawl throughput.
     pub wait_secs: Option<u64>,
     pub out_dir: PathBuf,
 }
@@ -54,7 +54,49 @@ struct CrawlIndex {
 
 struct RobotsVerdict {
     allowed: bool,
-    delay: Duration,
+}
+
+/// Real per-host pacing: requests to one host are spaced at least
+/// `delay_ms` apart, no matter how many workers are in flight.
+struct HostPacer {
+    last_scheduled: Mutex<HashMap<String, Instant>>,
+}
+
+impl HostPacer {
+    fn new() -> Self {
+        Self {
+            last_scheduled: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn wait(&self, host: &str, delay_ms: u64) {
+        if delay_ms == 0 {
+            return;
+        }
+        let delay = Duration::from_millis(delay_ms);
+        // Reserve the next free slot for this request and sleep until it
+        // opens. No loop: re-reading the map after the sleep would make a
+        // worker wait on its own reservation forever.
+        let sleep_for = {
+            let mut map = self.lock();
+            let now = Instant::now();
+            let free_at = match map.get(host) {
+                Some(&t) if t > now => t,
+                _ => now,
+            };
+            map.insert(host.to_string(), free_at + delay);
+            free_at.saturating_duration_since(now)
+        };
+        if !sleep_for.is_zero() {
+            thread::sleep(sleep_for);
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
+        // A poisoned lock still holds valid scheduling data; recover instead
+        // of cascading a panic through every worker.
+        self.last_scheduled.lock().unwrap_or_else(|p| p.into_inner())
+    }
 }
 
 /// robots.txt per host, loaded through the engine like any page.
@@ -63,53 +105,81 @@ struct RobotsCache {
     engine: PathBuf,
     timeout_secs: u64,
     ignore: bool,
-    cache: Mutex<HashMap<String, Option<texting_robots::Robot>>>,
+    scheme: String,
+    user_agent: Option<String>,
+    cache: Mutex<HashMap<String, Arc<Option<texting_robots::Robot>>>>,
 }
 
 const USER_AGENT: &str = "ObsCrawl";
 
 impl RobotsCache {
-    fn new(engine: PathBuf, timeout_secs: u64, ignore: bool) -> Self {
+    fn new(
+        engine: PathBuf,
+        timeout_secs: u64,
+        ignore: bool,
+        scheme: String,
+        user_agent: Option<String>,
+    ) -> Self {
         Self {
             engine,
             timeout_secs,
             ignore,
+            scheme,
+            // The file must be downloaded with the same UA the rules are
+            // parsed for, otherwise the allowlist may not match the client.
+            user_agent: Some(user_agent.unwrap_or_else(|| USER_AGENT.to_string())),
             cache: Mutex::new(HashMap::new()),
         }
     }
 
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Option<texting_robots::Robot>>>> {
+        // A poisoned lock still holds valid scheduling data; recover instead
+        // of cascading a panic through every worker.
+        self.cache.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     fn verdict(&self, host: &str, path: &str) -> RobotsVerdict {
         if self.ignore {
-            return RobotsVerdict {
-                allowed: true,
-                delay: Duration::ZERO,
-            };
+            return RobotsVerdict { allowed: true };
         }
-        let mut cache = self.cache.lock().expect("robots cache lock");
-        let robot = cache.entry(host.to_string()).or_insert_with(|| {
-            let robots_url = format!("https://{host}/robots.txt");
-            match engine::fetch_original(&self.engine, &robots_url, self.timeout_secs) {
-                Ok(text)
-                    if !text.trim().is_empty() && !text.trim_start().starts_with('<') =>
-                {
-                    texting_robots::Robot::new(USER_AGENT, text.as_bytes()).ok()
+        let robot = {
+            let mut cache = self.lock();
+            match cache.get(host) {
+                Some(cached) => cached.clone(),
+                None => {
+                    let robots_url = format!("{}://{}/robots.txt", self.scheme, host);
+                    let fetched = engine::fetch_page(
+                        &self.engine,
+                        &robots_url,
+                        "original",
+                        self.timeout_secs,
+                        false,
+                        self.user_agent.as_deref(),
+                        None,
+                        Some(0),
+                    );
+                    let robot = match fetched {
+                        Ok(text)
+                            if !text.trim().is_empty()
+                                && !text.trim_start().starts_with('<') =>
+                        {
+                            texting_robots::Robot::new(USER_AGENT, text.as_bytes()).ok()
+                        }
+                        // Missing or non-robots body (404 page, HTML error): allow all.
+                        _ => None,
+                    };
+                    let cached = Arc::new(robot);
+                    cache.insert(host.to_string(), cached.clone());
+                    cached
                 }
-                // Missing or non-robots body (404 page, HTML error): allow all.
-                _ => None,
             }
-        });
-        match robot {
-            // texting_robots 0.2 exposes no crawl-delay accessor; politeness
-            // comes from ObsCrawl's own --delay flag.
-            Some(robot) => RobotsVerdict {
-                allowed: robot.allowed(path),
-                delay: Duration::ZERO,
-            },
-            None => RobotsVerdict {
-                allowed: true,
-                delay: Duration::ZERO,
-            },
-        }
+        };
+        let robot_opt: &Option<texting_robots::Robot> = robot.as_ref();
+        let allowed = match robot_opt {
+            Some(r) => r.allowed(path),
+            None => true,
+        };
+        RobotsVerdict { allowed }
     }
 }
 
@@ -136,19 +206,28 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
 
     let start_normalized = util::normalize_for_visit(start.as_str())
         .context("start URL does not normalize")?;
-    let robots = RobotsCache::new(engine.clone(), opts.timeout_secs, opts.ignore_robots);
+    let robots = RobotsCache::new(
+        engine.clone(),
+        opts.timeout_secs,
+        opts.ignore_robots,
+        start.scheme().to_string(),
+        opts.user_agent.clone(),
+    );
+    let pacer = HostPacer::new();
 
     let mut frontier: VecDeque<(String, usize)> = VecDeque::new();
     frontier.push_back((start_normalized.clone(), 0));
     let mut visited: HashSet<String> = HashSet::from([start_normalized.clone()]);
     let mut pages: Vec<PageRecord> = Vec::new();
     let mut errors: usize = 0;
-    let saved_files: Mutex<Vec<PageRecord>> = Mutex::new(Vec::new());
 
     while !frontier.is_empty() && pages.len() < opts.limit {
-        // Take a batch from the frontier (all at depth d or the next mixed few).
+        // The batch never exceeds the remaining limit, so no page is
+        // fetched (or written) beyond what index.json will report.
+        let room = opts.limit - pages.len();
+        let batch_size = opts.concurrency.max(1).min(room);
         let mut batch: Vec<(String, usize)> = Vec::new();
-        while !frontier.is_empty() && batch.len() < opts.concurrency.max(1) {
+        while !frontier.is_empty() && batch.len() < batch_size {
             if let Some(item) = frontier.pop_front() {
                 batch.push(item);
             }
@@ -157,7 +236,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
             break;
         }
 
-        let results: Vec<Result<(PageRecord, Vec<String>)>> = thread::scope(|scope| {
+        let results: Vec<Result<(String, usize, String, Vec<String>)>> = thread::scope(|scope| {
             let handles: Vec<_> = batch
                 .iter()
                 .map(|(url_str, depth)| {
@@ -165,9 +244,10 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                     let depth = *depth;
                     let start = start.clone();
                     let robots = &robots;
+                    let pacer = &pacer;
                     let opts = &opts;
                     let engine = engine;
-                    scope.spawn(move || -> Result<(PageRecord, Vec<String>)> {
+                    scope.spawn(move || -> Result<(String, usize, String, Vec<String>)> {
                         let parsed = url::Url::parse(&url_str)?;
                         let verdict = robots.verdict(
                             parsed.host_str().unwrap_or(""),
@@ -176,11 +256,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         if !verdict.allowed {
                             bail!("robots.txt disallows this path");
                         }
-                        if !verdict.delay.is_zero() {
-                            thread::sleep(verdict.delay);
-                        } else if opts.delay_ms > 0 {
-                            thread::sleep(Duration::from_millis(opts.delay_ms));
-                        }
+                        pacer.wait(parsed.host_str().unwrap_or(""), opts.delay_ms);
 
                         let markdown = match opts.wait_secs {
                             Some(w) => engine::fetch_page(
@@ -204,19 +280,6 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         };
 
                         let cleaned = util::cleanup_markdown(&markdown, &parsed);
-                        let slug = util::slugify(&parsed);
-                        let file_path = util::unique_path(&opts.out_dir, &slug, "md");
-                        std::fs::write(&file_path, &cleaned)
-                            .with_context(|| format!("writing {}", file_path.display()))?;
-
-                        let record = PageRecord {
-                            url: url_str.clone(),
-                            file: file_path
-                                .file_name()
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_default(),
-                            depth,
-                        };
                         let children = util::parse_markdown_links(&cleaned, &parsed)
                             .into_iter()
                             .filter_map(|raw| util::normalize_for_visit(&raw))
@@ -225,7 +288,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 Err(_) => false,
                             })
                             .collect();
-                        Ok((record, children))
+                        Ok((url_str, depth, cleaned, children))
                     })
                 })
                 .collect();
@@ -241,25 +304,42 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
         });
 
         for (index, result) in results.into_iter().enumerate() {
+            if pages.len() >= opts.limit {
+                break;
+            }
             match result {
-                Ok((record, children)) => {
-                    pages.push(record.clone());
-                    saved_files.lock().expect("files lock").push(record.clone());
+                Ok((url_str, depth, cleaned, children)) => {
+                    let slug = match url::Url::parse(&url_str) {
+                        Ok(parsed) => util::slugify(&parsed),
+                        Err(_) => url_str.clone(),
+                    };
+                    // claim_path creates the file exclusively: two workers of
+                    // one batch can never end up with the same name.
+                    let file_path = util::claim_path(&opts.out_dir, &slug, "md")
+                        .with_context(|| format!("claiming a file for {url_str}"))?;
+                    std::fs::write(&file_path, &cleaned)
+                        .with_context(|| format!("writing {}", file_path.display()))?;
+                    let record = PageRecord {
+                        url: url_str.clone(),
+                        file: file_path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_default(),
+                        depth,
+                    };
+                    pages.push(record);
                     eprintln!(
                         "[{}/{}{}] {}",
                         pages.len(),
                         opts.limit,
-                        if record.depth > 0 {
-                            format!(" d{}", record.depth)
+                        if depth > 0 {
+                            format!(" d{depth}")
                         } else {
                             String::new()
                         },
-                        record.url,
+                        url_str,
                     );
-                    if pages.len() >= opts.limit {
-                        break;
-                    }
-                    let next_depth = record.depth + 1;
+                    let next_depth = depth + 1;
                     if next_depth <= opts.max_depth {
                         for child in children {
                             if visited.insert(child.clone())
@@ -284,7 +364,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
     let index = CrawlIndex {
         generated_at: chrono_like_timestamp(),
         start: start_normalized.clone(),
-        pages: saved_files.into_inner().expect("files lock"),
+        pages,
     };
     let index_path = opts.out_dir.join("index.json");
     std::fs::write(
@@ -295,10 +375,10 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
 
     eprintln!(
         "done: {} pages saved, {errors} skipped, index at {}",
-        pages.len(),
+        index.pages.len(),
         index_path.display()
     );
-    if pages.is_empty() {
+    if index.pages.is_empty() {
         bail!("nothing was crawled");
     }
     Ok(())

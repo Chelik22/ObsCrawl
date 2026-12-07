@@ -31,9 +31,13 @@ ObsCrawl объединяет лучшее из обоих. Вы получае�
 выше.
 
 У ObsCrawl нет собственного сетевого стека: каждый запрос идёт через
-бинарник obscura, поэтому транспорт, защита от SSRF и stealth-режим — на
-стороне движка. Вдохновлено Firecrawl, никакой связи с ним нет;
-«Firecrawl» — товарный знак своего владельца.
+бинарник obscura, поэтому транспорт и SSRF-защита сетевых адресов — на
+стороне движка. Две вещи — наша собственная защита: принимаются только
+`http(s)`-URL (`file://` и прочие схемы отказываются ещё до запуска
+движка), а `act`/`--eval` исполняют ваш JavaScript в контексте загруженной
+страницы, так что指向те их только на страницы, которым доверяете этот
+скрипт. Вдохновлено Firecrawl, никакой связи с ним нет; «Firecrawl» —
+товарный знак своего владельца.
 
 ## Установка
 
@@ -82,8 +86,8 @@ obscrawl screenshot https://example.com -o page.png
 
 | Команда | Что делает | Ключевые флаги |
 |---|---|---|
-| `obscrawl fetch <url>` | Одна страница как дамп | `--format markdown\|html\|text\|links\|assets\|original`, `--selector <css>`, `--eval <js>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
-| `obscrawl scrape <url>…` | Много URL параллельно через воркеры движка | `--concurrency`, `--format json\|text`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl fetch <url>` | Одна страница как дамп | `--format markdown\|html\|text\|links\|assets\|original\|firecrawl-json`, `--selector <css>`, `--eval <js>`, `--raw`, `--output <file>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
+| `obscrawl scrape <url>…` | Много URL параллельно через воркеры движка | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS-обход: .md на каждую страницу + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | Инвентарь URL из sitemap.xml (включая sitemap-index) + ссылок с главной | `--limit`, `--search <text>`, `--timeout <s>` |
 | `obscrawl screenshot <url>` | PNG всей страницы штатным захватом движка | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
@@ -106,11 +110,29 @@ MCP-клиент) вызывают все команды как инструме
 }
 ```
 
-Инструменты соответствуют командам один-к-одному; результаты приходят
+Инструменты соответствуют командам (scrape в MCP-сервере работает
+последовательно внутри процесса); результаты приходят
 текстом, ошибки — как `isError`-результаты, `screenshot` возвращает путь к
 PNG. Пример вызова агента: `act` со списком
 `["click:#cookie-accept", "wait:500", "scroll:bottom"]` и путём скриншота —
 агент получает состояние страницы после действий.
+
+## Установка как скилла для агента
+
+MCP — не единственный способ научить агентов ObsCrawl. В репозитории есть
+скилл по открытому стандарту [Agent Skills](https://agentskills.io) —
+`skills/obscrawl/SKILL.md`, который нативно читают Claude Code, Codex CLI,
+Cursor, Gemini CLI, Copilot, Cline, Antigravity, OpenCode и другие.
+Установка через skills CLI:
+
+```bash
+npx skills add Chelik22/ObsCrawl --skill obscrawl -a <ваш-агент>
+```
+
+или скопируйте `skills/obscrawl/` в каталог скиллов вашего рантайма. Чтобы
+поручить всю установку ИИ-агенту одной задачей, отдайте ему
+[INSTALL-FOR-AI-AGENTS.md](INSTALL-FOR-AI-AGENTS.md) — он сам пройдёт по
+файлам, бинарнику и проверкам.
 
 ## Как ведёт себя краулер
 
