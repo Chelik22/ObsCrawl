@@ -31,6 +31,7 @@ pub struct CrawlOptions {
     pub timeout_secs: u64,
     pub ignore_robots: bool,
     pub user_agent: Option<String>,
+    pub proxy: Option<String>,
     /// Fixed post-load settle per fetch, seconds. `None` = smart fetch
     /// (fast-first with the safe re-request); a fixed value trades patience
     /// for crawl throughput.
@@ -107,6 +108,7 @@ struct RobotsCache {
     ignore: bool,
     scheme: String,
     user_agent: Option<String>,
+    proxy: Option<String>,
     cache: Mutex<HashMap<String, Arc<Option<texting_robots::Robot>>>>,
 }
 
@@ -119,6 +121,7 @@ impl RobotsCache {
         ignore: bool,
         scheme: String,
         user_agent: Option<String>,
+        proxy: Option<String>,
     ) -> Self {
         Self {
             engine,
@@ -128,6 +131,7 @@ impl RobotsCache {
             // The file must be downloaded with the same UA the rules are
             // parsed for, otherwise the allowlist may not match the client.
             user_agent: Some(user_agent.unwrap_or_else(|| USER_AGENT.to_string())),
+            proxy,
             cache: Mutex::new(HashMap::new()),
         }
     }
@@ -159,6 +163,7 @@ impl RobotsCache {
                     self.user_agent.as_deref(),
                     None,
                     Some(0),
+                    self.proxy.as_deref(),
                 );
                 let robot = match fetched {
                     Ok(text)
@@ -217,6 +222,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
         opts.ignore_robots,
         start.scheme().to_string(),
         opts.user_agent.clone(),
+        opts.proxy.clone(),
     );
     let pacer = HostPacer::new();
 
@@ -273,6 +279,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 opts.user_agent.as_deref(),
                                 None,
                                 Some(w),
+                                opts.proxy.as_deref(),
                             )?,
                             None => engine::fetch_markdown_auto(
                                 engine,
@@ -281,6 +288,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 opts.stealth,
                                 opts.user_agent.as_deref(),
                                 None,
+                                opts.proxy.as_deref(),
                             )?,
                         };
 

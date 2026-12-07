@@ -5,7 +5,6 @@
 //! `--allow-remote` is passed. This server is a control API, not a scraping
 //! path: every web request still goes through the obscura engine.
 
-use std::io::Read;
 use std::sync::Arc;
 use std::thread;
 

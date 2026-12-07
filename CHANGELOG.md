@@ -6,6 +6,34 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.6.0 — 2026-12-07
+
+Antibot escalation ladder and proxy support: the answer to walls that
+plain fetches cannot pass.
+
+### Added
+
+- **Escalation ladder in the smart fetch.** When a dump is thin or looks
+  like a block/stub page (marker check, gated on dumps under 6000 chars
+  so articles about captchas never false-positive), the page is retried
+  with the engine's stealth mode, then with stealth plus the adaptive
+  settle. Levels are logged to stderr. Normal fast pages never trigger it.
+- **`--proxy <url>`** on fetch, scrape, crawl, map-adjacent tools,
+  screenshot, act, and the MCP/serve tool schemas: engine-level proxy
+  (http/socks) for every request. Verified live: the flag reaches the
+  engine (a dead proxy produces the engine's own tunnel error).
+- 29 tests (block-page detection fixtures: HN rate-limit stub, Cloudflare
+  "just a moment" page, size-gate protection for topical articles).
+- Version sync restored: the `v0.5.1` tag was cut from a commit whose
+  Cargo version still read 0.5.0.
+
+### Decisions
+
+- What the ladder does NOT include: a built-in proxy pool, captcha
+  solving, a browser farm. Those live in Firecrawl's closed-source cloud
+  (Fire-engine). ObsCrawl's stance: stealth + escalation + user-supplied
+  proxies, documented openly in the README antibot section.
+
 ## 0.5.1 — 2026-12-07
 
 Automatic main-content detection for `fetch` — the Firecrawl

@@ -132,6 +132,31 @@ MCP tool notes:
 - Write paths passed to `crawl` (`out_dir`), `screenshot` (`output`), and `act` (`screenshot`) reject any `..` parent-directory components.
 - In `act`, `obscura fetch --eval` does not await promises. Async side effects run on the page, while `stdout` only sees synchronous returns. Pass `screenshot` to inspect the post-action state.
 
+## Antibot: what ObsCrawl does about walls
+
+Sites fight scrapers with captchas, rate-limit stubs, fingerprint checks
+and login walls. ObsCrawl's answer is a per-page escalation ladder, not
+magic:
+
+1. **Plain fast fetch** (right after the page's load event).
+2. If the dump looks like a wall (block-page markers: captchas, "unusual
+   traffic", "just a moment", rate-limit stubs; small dumps only, so
+   articles about captchas never false-positive) or is suspiciously thin,
+   the page is **refetched in the engine's stealth mode**.
+3. If that still fails, a third attempt with stealth **plus the adaptive
+   settle** (up to 5 s of patience).
+
+`--proxy <url>` passes an engine-level proxy (http/socks) to every
+request; bring your own residential proxies and the ladder runs through
+them. `--stealth` forces stealth from the first attempt.
+
+What this does NOT do: there is no built-in proxy pool, no captcha
+solving, no headless-browser farm. That is Firecrawl's closed-source
+cloud (Fire-engine), not something a MIT CLI can ship. The difference in
+practice: on HN's rate-limit stub the ladder refetches the real page, on
+the Habr wall Chrome-based tools never finish while ObsCrawl renders
+through, and on hard walls you supply a proxy.
+
 ## HTTP control API (`serve`)
 
 `obscrawl serve` exposes the same six tools over HTTP. It binds `127.0.0.1:8090` by default and refuses non-loopback hosts (`127.0.0.1`, `localhost`, `::1`, `[::1]`) unless you pass `--allow-remote`, because the API has no authentication. Every web request still goes through the `obscura` binary.

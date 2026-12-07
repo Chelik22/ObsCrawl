@@ -148,6 +148,7 @@ pub fn fetch_page(
     user_agent: Option<&str>,
     selector: Option<&str>,
     wait_secs: Option<u64>,
+    proxy: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -165,6 +166,9 @@ pub fn fetch_page(
     }
     if let Some(wait) = wait_secs {
         cmd.args(["--wait", &wait.to_string()]);
+    }
+    if let Some(proxy) = proxy {
+        cmd.args(["--proxy", proxy]);
     }
     // `--` ends the flag section: a URL like `-x` can never be parsed as a
     // flag by the engine.
@@ -188,7 +192,7 @@ pub fn fetch_dump(
     timeout_secs: u64,
     stealth: bool,
 ) -> Result<String> {
-    fetch_page(engine, url, dump, timeout_secs, stealth, None, None, None)
+    fetch_page(engine, url, dump, timeout_secs, stealth, None, None, None, None)
 }
 
 /// A raw body through the engine — used for robots.txt and sitemaps.
@@ -204,11 +208,64 @@ pub fn is_thin_markdown(md: &str) -> bool {
     md.trim().chars().count() < THIN_MARKDOWN_CHARS
 }
 
-/// Smart Markdown fetch: try the fast path first (return right after the
-/// page's load event), and only re-request with the engine's adaptive settle
-/// when the fast dump looks thin, which is how JS-only pages come back.
-/// Server-rendered sites (Wikipedia, GitHub) pay the fast price; JS pages
-/// still get their content, at the cost of a second call.
+/// Block/stub pages are small (the walls we saw were 84 B to 6 KB), so the
+/// marker check is gated on size: an article *about* captchas will not
+/// false-positive, a 264-byte rate-limit stub will.
+pub fn is_block_page(dump: &str) -> bool {
+    if dump.trim().chars().count() > 6000 {
+        return false;
+    }
+    let lower = dump.to_lowercase();
+    const MARKERS: &[&str] = &[
+        "captcha",
+        "unusual traffic",
+        "access denied",
+        "verify you are",
+        "are you a robot",
+        "just a moment",
+        "checking your browser",
+        "attention required",
+        "not able to serve",
+        "press & hold",
+        "enable javascript and cookies",
+        "request blocked",
+    ];
+    MARKERS.iter().any(|m| lower.contains(m))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn block_page_detection_catches_known_walls() {
+        let hn_stub = "Sorry, we're not able to serve your requests this quickly. reload";
+        assert!(is_block_page(hn_stub));
+        let cloudflare = "<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing</body></html>";
+        assert!(is_block_page(cloudflare));
+        let pixel_stub = "[Skip to main content](#main-content) ![](https://id.rlcdn.com/472486.gif)";
+        // No marker: not flagged (site-specific walls need escalation anyway).
+        assert!(!is_block_page(pixel_stub));
+    }
+
+    #[test]
+    fn normal_pages_are_not_block_pages() {
+        let article = "Web scraping is data scraping used for extracting data from \
+                       websites. It has many paragraphs of real content.";
+        let long_article = article.repeat(120);
+        // The size gate protects topical articles that mention the markers.
+        assert!(!is_block_page(&long_article));
+        // A normal small page without markers is clean too.
+        let plain_small = "Example Domain. This domain is for use in illustrative \
+                           examples in documents.";
+        assert!(!is_block_page(plain_small));
+    }
+}
+
+/// Escalation policy for one page: plain fast-first, then stealth, then
+/// stealth with the adaptive settle. Returns the best dump and the level
+/// that produced it (0..=2), for logging. The proxy (user-supplied) rides
+/// on every attempt.
 pub fn fetch_markdown_auto(
     engine: &PathBuf,
     url: &str,
@@ -216,21 +273,51 @@ pub fn fetch_markdown_auto(
     stealth: bool,
     user_agent: Option<&str>,
     selector: Option<&str>,
+    proxy: Option<&str>,
 ) -> Result<String> {
-    let fast = fetch_page(
-        engine,
-        url,
-        "markdown",
-        timeout_secs,
-        stealth,
-        user_agent,
-        selector,
-        Some(0),
-    )?;
-    if !is_thin_markdown(&fast) {
-        return Ok(fast);
+    let attempt = |settle: Option<u64>, with_stealth: bool| {
+        fetch_page(
+            engine,
+            url,
+            "markdown",
+            timeout_secs,
+            with_stealth,
+            user_agent,
+            selector,
+            settle,
+            proxy,
+        )
+    };
+
+    // Level 0: plain fast-first (or plain adaptive when stealth was asked
+    // up front). Fast pages finish here.
+    let l0 = attempt(Some(0), stealth)?;
+    if !is_thin_markdown(&l0) && !is_block_page(&l0) {
+        return Ok(l0);
     }
-    fetch_page(engine, url, "markdown", timeout_secs, stealth, user_agent, selector, None)
+    let thin_or_wall = |s: &str| is_thin_markdown(s) || is_block_page(s);
+
+    // Level 1: stealth, still fast. Skipped when stealth was already on
+    // (it would be an identical call).
+    if !stealth {
+        let l1 = attempt(Some(0), true)?;
+        if !thin_or_wall(&l1) {
+            eprintln!("[fetch] {url}: level 1 (stealth) succeeded");
+            return Ok(l1);
+        }
+    }
+
+    // Level 2: stealth + adaptive settle (up to 5 s). This is the last
+    // attempt; whatever comes back is what the caller gets.
+    let l2 = attempt(None, true)?;
+    if thin_or_wall(&l2) {
+        eprintln!(
+            "[fetch] {url}: all escalation levels exhausted (thin dump or block page)"
+        );
+    } else {
+        eprintln!("[fetch] {url}: level 2 (stealth + adaptive settle) succeeded");
+    }
+    Ok(l2)
 }
 
 /// `obscura fetch <url> --eval <expr>` for command-level eval access.
@@ -241,6 +328,7 @@ pub fn fetch_eval(
     timeout_secs: u64,
     stealth: bool,
     user_agent: Option<&str>,
+    proxy: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -254,6 +342,9 @@ pub fn fetch_eval(
     }
     if let Some(ua) = user_agent {
         cmd.args(["--user-agent", ua]);
+    }
+    if let Some(proxy) = proxy {
+        cmd.args(["--proxy", proxy]);
     }
     cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
@@ -275,6 +366,7 @@ pub fn screenshot(
     timeout_secs: u64,
     stealth: bool,
     user_agent: Option<&str>,
+    proxy: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -288,6 +380,9 @@ pub fn screenshot(
     }
     if let Some(ua) = user_agent {
         cmd.args(["--user-agent", ua]);
+    }
+    if let Some(proxy) = proxy {
+        cmd.args(["--proxy", proxy]);
     }
     cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;

@@ -18,6 +18,7 @@ pub struct ScrapeArgs {
     pub timeout_secs: u64,
     pub stealth: bool,
     pub user_agent: Option<String>,
+    pub proxy: Option<String>,
 }
 
 pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
@@ -31,6 +32,10 @@ pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
     if let Some(ua) = &args.user_agent {
         // Global engine flag, so it goes before the subcommand.
         cmd.arg("--user-agent").arg(ua);
+    }
+    if let Some(proxy) = &args.proxy {
+        // Global engine flag, so it goes before the subcommand.
+        cmd.arg("--proxy").arg(proxy);
     }
     cmd.arg("scrape");
     cmd.args([

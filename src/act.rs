@@ -20,6 +20,7 @@ pub struct ActArgs {
     pub timeout_secs: u64,
     pub stealth: bool,
     pub user_agent: Option<String>,
+    pub proxy: Option<String>,
 }
 
 /// Compose `--action` strings into one async JS snippet for `--eval`.
@@ -101,6 +102,7 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
             args.timeout_secs,
             args.stealth,
             args.user_agent.as_deref(),
+            args.proxy.as_deref(),
         )?
     } else {
         let js = compose_js(&args.actions)?;
@@ -115,6 +117,9 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
         }
         if let Some(ua) = args.user_agent.as_deref() {
             cmd.args(["--user-agent", ua]);
+        }
+        if let Some(proxy) = args.proxy.as_deref() {
+            cmd.args(["--proxy", proxy]);
         }
         if let Some(png) = &args.screenshot {
             cmd.arg("--screenshot").arg(png);

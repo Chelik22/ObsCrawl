@@ -135,6 +135,7 @@ fn tool_specs() -> Value {
                     "selector": { "type": "string", "description": "CSS selector to narrow the dump (e.g. `article`)" },
                     "main_content": { "type": "boolean", "description": "Detect the main content container (probe eval) and dump only it", "default": false },
                     "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
                     "wait": { "type": "integer", "description": "Fixed post-load settle, seconds. Omit for adaptive (up to 5 s); lower is faster" },
                     "timeout": { "type": "integer", "description": "Seconds", "default": 45 },
                     "stealth": { "type": "boolean", "default": false },
@@ -152,6 +153,7 @@ fn tool_specs() -> Value {
                     "urls": { "type": "array", "items": { "type": "string" }, "description": "Absolute http(s) URLs" },
                     "format": { "type": "string", "enum": ["markdown", "html", "text", "links", "firecrawl-json"], "default": "markdown" },
                     "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
                     "timeout": { "type": "integer", "default": 45 },
                     "stealth": { "type": "boolean", "default": false }
                 },
@@ -175,6 +177,7 @@ fn tool_specs() -> Value {
                     "entire_domain": { "type": "boolean", "default": false },
                     "ignore_robots": { "type": "boolean", "default": false },
                     "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
                     "timeout": { "type": "integer", "default": 45 },
                     "stealth": { "type": "boolean", "default": false }
                 },
@@ -203,6 +206,7 @@ fn tool_specs() -> Value {
                     "url": { "type": "string" },
                     "output": { "type": "string", "description": "PNG path (default: temp file)" },
                     "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
                     "timeout": { "type": "integer", "default": 45 },
                     "stealth": { "type": "boolean", "default": false }
                 },
@@ -224,6 +228,7 @@ fn tool_specs() -> Value {
                     },
                     "screenshot": { "type": "string", "description": "PNG path to capture after the actions" },
                     "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
                     "timeout": { "type": "integer", "default": 45 },
                     "stealth": { "type": "boolean", "default": false }
                 },
@@ -277,6 +282,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
         .unwrap_or(45);
     let stealth = arg_bool(args, "stealth");
     let ua = arg_str(args, "user_agent");
+    let proxy = arg_str(args, "proxy");
     let engine = resolve_engine()?;
 
     match name {
@@ -306,6 +312,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     timeout,
                     stealth,
                     ua.as_deref(),
+                    proxy.as_deref(),
                 )?;
                 selector = pick_main_content_selector(probe.trim());
             }
@@ -317,6 +324,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     stealth,
                     ua.as_deref(),
                     selector.as_deref(),
+                    proxy.as_deref(),
                 )?
             } else {
                 engine::fetch_page(
@@ -332,6 +340,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     ua.as_deref(),
                     selector.as_deref(),
                     wait_arg,
+                    proxy.as_deref(),
                 )?
             };
             if markdown_ish && !arg_bool(args, "raw") {
@@ -371,6 +380,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                         stealth,
                         ua.as_deref(),
                         None,
+                        proxy.as_deref(),
                     )?
                 } else {
                     engine::fetch_page(
@@ -382,6 +392,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                         ua.as_deref(),
                         None,
                         args.get("wait").and_then(Value::as_u64),
+                        proxy.as_deref(),
                     )?
                 };
                 if format == "firecrawl-json" {
@@ -422,6 +433,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                 ignore_robots: arg_bool(args, "ignore_robots"),
                 out_dir: out_dir.clone(),
                 user_agent: ua,
+                proxy: proxy.clone(),
                 wait_secs: args.get("wait").and_then(Value::as_u64),
             };
             crawl::run(&engine, &url, &opts)?;
@@ -453,7 +465,15 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                 .map(PathBuf::from)
                 .unwrap_or_else(default_png_path);
             reject_parent_dir(&output, "screenshot: output")?;
-            engine::screenshot(&engine, &url, &output, timeout, stealth, ua.as_deref())?;
+            engine::screenshot(
+                &engine,
+                &url,
+                &output,
+                timeout,
+                stealth,
+                ua.as_deref(),
+                proxy.as_deref(),
+            )?;
             Ok(format!(
                 "saved {} ({} bytes)",
                 output.display(),
@@ -494,6 +514,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                 timeout,
                 stealth,
                 ua.as_deref(),
+                proxy.as_deref(),
             )?;
             Ok(result)
         }
@@ -509,6 +530,7 @@ fn run_act_tool(
     timeout_secs: u64,
     stealth: bool,
     user_agent: Option<&str>,
+    proxy: Option<&str>,
 ) -> Result<String> {
     let js = act::compose_js(actions)?;
     let mut cmd = std::process::Command::new(engine);
@@ -522,6 +544,9 @@ fn run_act_tool(
     }
     if let Some(ua) = user_agent {
         cmd.args(["--user-agent", ua]);
+    }
+    if let Some(proxy) = proxy {
+        cmd.args(["--proxy", proxy]);
     }
     if let Some(png) = screenshot {
         cmd.arg("--screenshot").arg(png);

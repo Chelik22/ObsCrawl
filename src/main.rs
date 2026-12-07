@@ -56,6 +56,9 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Proxy URL passed to the engine (http/socks)
+        #[arg(long)]
+        proxy: Option<String>,
         /// Fixed post-load settle in seconds (default: adaptive, up to 5 s).
         /// Lower = faster; 0 hands back right after page load.
         #[arg(long)]
@@ -91,6 +94,9 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Proxy URL passed to the engine
+        #[arg(long)]
+        proxy: Option<String>,
     },
     /// Crawl a site: one Markdown file per page plus index.json
     Crawl {
@@ -130,6 +136,9 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Proxy URL passed to the engine
+        #[arg(long)]
+        proxy: Option<String>,
         /// Crawl without reading robots.txt (you take responsibility)
         #[arg(long)]
         ignore_robots: bool,
@@ -158,6 +167,9 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Proxy URL passed to the engine
+        #[arg(long)]
+        proxy: Option<String>,
     },
     /// Run in-page actions (click/scroll/wait/eval), optionally screenshot
     Act {
@@ -175,6 +187,9 @@ enum Commands {
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
+        /// Proxy URL passed to the engine
+        #[arg(long)]
+        proxy: Option<String>,
     },
     /// Run as an MCP server over stdio for AI agents
     Mcp,
@@ -209,6 +224,7 @@ fn main() -> anyhow::Result<()> {
             selector,
             main_content,
             user_agent,
+            proxy,
             wait,
             timeout,
             stealth,
@@ -223,6 +239,7 @@ fn main() -> anyhow::Result<()> {
                 selector,
                 main_content,
                 user_agent,
+                proxy,
                 wait_secs: wait,
                 timeout_secs: timeout,
                 stealth,
@@ -238,6 +255,7 @@ fn main() -> anyhow::Result<()> {
             timeout,
             stealth,
             user_agent,
+            proxy,
         } => scrape::run(
             &engine,
             &scrape::ScrapeArgs {
@@ -248,6 +266,7 @@ fn main() -> anyhow::Result<()> {
                 timeout_secs: timeout,
                 stealth,
                 user_agent,
+                proxy,
             },
         ),
         Commands::Crawl {
@@ -264,6 +283,7 @@ fn main() -> anyhow::Result<()> {
             timeout,
             stealth,
             user_agent,
+            proxy,
             ignore_robots,
         } => {
             let include = include
@@ -293,6 +313,7 @@ fn main() -> anyhow::Result<()> {
                     timeout_secs: timeout,
                     ignore_robots,
                     user_agent,
+                    proxy,
                     wait_secs: wait,
                     out_dir: out,
                 },
@@ -318,6 +339,7 @@ fn main() -> anyhow::Result<()> {
             timeout,
             stealth,
             user_agent,
+            proxy,
         } => {
             let envelope = engine::screenshot(
                 &engine,
@@ -326,6 +348,7 @@ fn main() -> anyhow::Result<()> {
                 timeout,
                 stealth,
                 user_agent.as_deref(),
+                proxy.as_deref(),
             )?;
             if !envelope.trim().is_empty() {
                 println!("{envelope}");
@@ -340,6 +363,7 @@ fn main() -> anyhow::Result<()> {
             timeout,
             stealth,
             user_agent,
+            proxy,
         } => act::run(
             &engine,
             &act::ActArgs {
@@ -349,6 +373,7 @@ fn main() -> anyhow::Result<()> {
                 timeout_secs: timeout,
                 stealth,
                 user_agent,
+                proxy,
             },
         ),
         Commands::Mcp => mcp::run(),
