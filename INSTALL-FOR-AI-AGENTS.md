@@ -77,7 +77,7 @@ Acceptance criteria:
 
 Tell the user in one short block: what was installed where, which engine
 version is in use, and whether all acceptance criteria passed. If anything
-failed, say exactly which step failed and why — do not mark the install
+failed, say exactly which step failed and why. Do not mark the install
 as done.
 
 ## Boundaries

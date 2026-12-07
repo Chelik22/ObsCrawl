@@ -66,8 +66,8 @@ firecrawl's rendered mode cannot finish that page at all, see run 3).
 | ObsCrawl, concurrency 20 | **7.78 s** | 758 MB |
 
 The scaling point: ObsCrawl at double the parallelism is still faster and
-lighter than firecrawl-local+Chrome at concurrency 10. Chrome's RAM bill
-scales with its worker count (a single rendered Chrome fetch of Habr
+lighter than firecrawl-local+Chrome at concurrency 10. Chrome's RAM usage
+grows with every worker (a single rendered Chrome fetch of Habr
 already peaked at 1.1 GB in run 2), so the gap widens as jobs get bigger.
 Peak-RAM sampling window is 200 ms, so short spikes may be undershot.
 
