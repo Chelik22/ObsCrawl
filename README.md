@@ -2,18 +2,21 @@
 
 *Read this in Russian: [README.ru.md](README.ru.md)*
 
-The Obscura browser is fast and light. It renders JavaScript with an
-embedded V8, it uses tens of MB instead of hundreds, and it ships exactly
-four commands: fetch, scrape, serve, mcp. No crawl queues, no robots.txt,
-no sitemaps, no Markdown cleanup.
+ObsCrawl is a project that combines the fast, low-RAM Rust browser Obscura
+with the huge feature set of Firecrawl (fetch/scrape/crawl/map/screenshots/actions/MCP).
+Obscura renders JavaScript with an embedded V8 engine and uses tens of MB
+of RAM instead of hundreds, but by itself it ships only four commands
+(fetch, scrape, serve, mcp). There are no crawl queues, no robots.txt, no
+sitemaps, and no Markdown cleanup.
 
-Firecrawl has those features. Good ones, and the speed is decent. But they
-run on Chromium, and Chromium costs 550 MB of RAM and more per run.
+Firecrawl has those features and decent speed, but it runs on Chromium.
+That costs 550 MB of RAM and more per run.
 
-ObsCrawl combines the best of both. You get Firecrawl-style features
-(fetch, scrape, crawl, map, screenshots, in-page actions, an MCP server)
-on top of the Obscura engine. The features stay, the RAM bill goes away.
-One 2 MB binary. MIT. Nothing leaves your machine.
+ObsCrawl puts the Firecrawl-style feature set on the Obscura engine. The
+features stay, the RAM bill goes away: fetching Hacker News takes 2.1 s
+and 43 MB instead of 3.0 s and 552 MB with firecrawl-local + Chrome, and a
+20-page crawl takes 9.5 s and 384 MB instead of 12.4 s and 871 MB. One
+2 MB binary. MIT. Fully local, nothing leaves your machine.
 
 Benchmarks (method and full tables in [BENCHMARKS.md](BENCHMARKS.md)):
 
