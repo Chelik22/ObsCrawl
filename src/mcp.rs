@@ -260,6 +260,13 @@ fn resolve_engine() -> Result<PathBuf> {
 
 /// Dispatch a tools/call. Each arm mirrors the CLI command of the same name.
 fn call_tool(name: &str, args: &Value) -> Result<String> {
+    // Validate the tool name before touching the engine: CI and headless
+    // machines have no obscura binary, and "unknown tool" must be reported
+    // as such there too.
+    const KNOWN: &[&str] = &["fetch", "scrape", "crawl", "map", "screenshot", "act"];
+    if !KNOWN.contains(&name) {
+        anyhow::bail!("unknown tool: {name}");
+    }
     let timeout = args
         .get("timeout")
         .and_then(Value::as_u64)
