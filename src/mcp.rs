@@ -193,6 +193,20 @@ fn tool_specs() -> Value {
             }
         },
         {
+            "name": "search",
+            "description": "Keyless web search through the Obscura engine. Backends: wikipedia (reliable default) and ddg (general web, best-effort, may be throttled by DuckDuckGo bot detection). Returns title, URL and snippet per hit. No API keys, no cloud account.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Search query" },
+                    "backend": { "type": "string", "enum": ["wikipedia", "ddg"], "default": "wikipedia" },
+                    "site": { "type": "string", "description": "Restrict results to this domain" },
+                    "limit": { "type": "integer", "default": 10 }
+                },
+                "required": ["query"]
+            }
+        },
+        {
             "name": "screenshot",
             "description": "Capture a full-page PNG of a URL through the Obscura engine and return the file path.",
             "inputSchema": {
@@ -425,6 +439,39 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 urls.join("\n")
             })
         }
+        "search" => {
+            let query = arg_str(args, "query").context("search: query is required")?;
+            let hits = crate::search::collect(
+                &engine,
+                &crate::search::SearchArgs {
+                    query,
+                    backend: arg_str(args, "backend"),
+                    site: arg_str(args, "site"),
+                    limit: arg_usize(args, "limit").unwrap_or(10),
+                    json: false,
+                    timeout_secs: timeout,
+                    stealth,
+                    user_agent: ua,
+                },
+            )?;
+            Ok(if hits.is_empty() {
+                "no results parsed; the search backend markup may have changed or the \
+                 request was rate-limited"
+                    .to_string()
+            } else {
+                hits.iter()
+                    .enumerate()
+                    .map(|(i, h)| {
+                        let mut line = format!("{}. {}\n   {}", i + 1, h.title, h.url);
+                        if !h.snippet.is_empty() {
+                            line.push_str(&format!("\n   {}", h.snippet));
+                        }
+                        line
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        }
         "screenshot" => {
             let url = arg_str(args, "url").context("screenshot: url is required")?;
             let output = arg_str(args, "output")
@@ -562,14 +609,14 @@ mod tests {
         let msg = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
         let resp = handle_message(&msg).expect("response");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(tools.len(), 6);
+        assert_eq!(tools.len(), 7);
         let names: Vec<_> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap_or_default())
             .collect();
         assert_eq!(
             names,
-            ["fetch", "scrape", "crawl", "map", "screenshot", "act"]
+            ["fetch", "scrape", "crawl", "map", "search", "screenshot", "act"]
         );
         for tool in tools {
             assert_eq!(tool["inputSchema"]["type"], "object", "valid schema shape");

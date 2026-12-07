@@ -78,6 +78,9 @@ obscrawl crawl https://quotes.toscrape.com --limit 50 --out my-out
 # Все URL, которые сайт сам анонсирует (sitemap.xml + ссылки с главной)
 obscrawl map https://quotes.toscrape.com
 
+# Веб-поиск без ключей (бэкенд wikipedia; ddg = весь веб, best-effort)
+obscrawl search "web scraping" --backend wikipedia --limit 5
+
 # Скриншот всей страницы
 obscrawl screenshot https://example.com -o page.png
 ```
@@ -90,6 +93,7 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl scrape <url>…` | Много URL параллельно через воркеры движка | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS-обход: .md на каждую страницу + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | Инвентарь URL из sitemap.xml (включая sitemap-index) + ссылок с главной | `--limit`, `--search <text>`, `--timeout <s>` |
+| `obscrawl search <запрос>` | Веб-поиск без ключей (бэкенды: wikipedia, ddg) | `--backend wikipedia\|ddg`, `--site <домен>`, `--limit`, `--json`, `--stealth` |
 | `obscrawl screenshot <url>` | PNG всей страницы штатным захватом движка | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Скриптовые действия на странице + скриншот после | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP-сервер поверх stdio для ИИ-агентов | инструменты `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
@@ -163,10 +167,39 @@ npx skills add Chelik22/ObsCrawl --skill obscrawl -a <ваш-агент>
 
 ## Дорожная карта
 
+### Сделано в 0.3.0: безключевой поиск
+
+`obscrawl search "запрос"` работает: бэкенд `wikipedia` надёжен
+(безключевое API, заголовки/URL/сниппеты), бэкенд `ddg` ищет по всему
+вебу, но бот-детект DuckDuckGo душит отпечатки движков, поэтому он
+best-effort (`--stealth` там включается принудительно). Дальше по поиску:
+ещё безключевые бэкенды (публичные SearXNG, Marginalia) и сахар `--fetch`,
+который сразу читает верхние попадания в Markdown.
+
+### 0.3/0.4, serve и извлечение
+
 - `serve`-режим: HTTP API + batch-скрейп на долгоживущей сессии движка
   (там же откроются многошаговые текстовые `act`-сессии через CDP)
-- Экспорт страниц в PDF (захват движком → PDF)
-- Поддержка sitemap `lastmod` в выводе `map`
+- Автодетект главного контента: одним eval-вызовом движка прощупываем
+  типовые селекторы статьи, потом перезапрашиваем с
+  `--selector <победитель>` (без HTML-парсера внутри ObsCrawl).
+- Извлечение таблиц: экшен внутри страницы сериализует HTML-таблицы в
+  CSV/JSON (работает в V8 страницы, парсер в CLI не нужен).
+- Извлечение контактов из Markdown-дампов: почты, телефоны, соцссылки.
+- Разбор crawl-delay из сырого текста robots.txt (наш парсер его не
+  отдаёт, но в тексте он есть).
+- Отслеживание изменений: кэш хэшей контента, повторные обходы
+  перезаписывают только реально изменившиеся страницы.
+- Обходчик пагинации: `crawl --follow "a[rel=next]"`.
+
+### 0.5, вывод и упаковка
+
+- Экспорт страниц в PDF (захват движком в PDF).
+- Генератор `llms.txt`: локальный, эвристический (map + заголовки и
+  описания страниц), без облачных вызовов (у Firecrawl это cloud-only).
+- RAG-пак: один zip из Markdown-файлов плюс индекс для загрузки в LLM.
+- Полный паритет метаданных Firecrawl (заголовок страницы через eval
+  движка) и примеры SDK для Python/Node.
 
 ## Благодарности
 

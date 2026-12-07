@@ -6,6 +6,24 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.3.0 — 2026-12-07
+
+Keyless web search: the first feature that needs no search-provider
+account at all.
+
+### Added
+
+- **`obscrawl search "query"`** with pluggable backends:
+  - `wikipedia` (default): the MediaWiki search API, keyless and reliable;
+    returns title, URL (wiki link with encoded parens/spaces) and snippet
+    (markup stripped).
+  - `ddg`: general web via the DuckDuckGo HTML/lite endpoints, rendered
+    through the engine. Best-effort: DuckDuckGo's bot detection throttles
+    engine fingerprints, so it can legitimately return nothing; `--stealth`
+    is forced for this backend. Documented as such, not hidden.
+  - `--site <domain>` filter, `--json` output, MCP tool `search` exposed
+    with backend/limit parameters.
+
 ## 0.2.4 — 2026-12-07
 
 Follow-ups from the second independent audit (verdict: publishable, 8/10).

@@ -77,6 +77,9 @@ obscrawl crawl https://quotes.toscrape.com --limit 50 --out my-out
 # List the URLs a site advertises (sitemap.xml + homepage links)
 obscrawl map https://quotes.toscrape.com
 
+# Keyless web search (wikipedia backend; ddg = general web, best-effort)
+obscrawl search "web scraping" --backend wikipedia --limit 5
+
 # Full-page screenshot
 obscrawl screenshot https://example.com -o page.png
 ```
@@ -89,6 +92,7 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json`, one engine call per page | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--wait <s>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | URL inventory from sitemap.xml (incl. sitemap index) + homepage links | `--limit`, `--search <text>`, `--timeout <s>` |
+| `obscrawl search <query>` | Keyless web search (backends: wikipedia, ddg) | `--backend wikipedia\|ddg`, `--site <domain>`, `--limit`, `--json`, `--stealth` |
 | `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Scripted in-page actions, then optional screenshot | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP server over stdio for AI agents | exposes `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
@@ -161,11 +165,40 @@ files, binary, and verification on its own.
 
 ## Roadmap
 
+### Shipped in 0.3.0: keyless search
+
+`obscrawl search "query"` works now: the `wikipedia` backend is reliable
+(keyless API, titles/URLs/snippets), the `ddg` backend does general web
+but DuckDuckGo's bot detection throttles engine fingerprints, so it is
+best-effort (`--stealth` is forced there). Next search steps: more keyless
+backends (public SearXNG instances, Marginalia), a `--fetch` sugar that
+reads the top hits into Markdown.
+
+### 0.3/0.4, serve and extraction
+
 - `serve` mode: HTTP API + batch scrape over a long-lived engine session
   (also unlocks multi-step `act` round-trips through CDP, where awaited
   text results become possible)
-- PDF export of pages (engine capture → PDF)
-- sitemap `lastmod` support in `map` output
+- Automatic main-content detection: probe common article selectors in one
+  engine eval, then re-fetch with `--selector <winner>` (no HTML parser in
+  ObsCrawl itself).
+- Table extraction: an in-page action serializes HTML tables to
+  CSV/JSON (runs in the page's V8, no parser in the CLI).
+- Contact extraction from Markdown dumps: emails, phones, social links.
+- crawl-delay parsing from the raw robots.txt text (our parser hides it,
+  the text still has it).
+- Change tracking: content-hash cache, re-crawls rewrite only pages that
+  actually changed.
+- Pagination walker: `crawl --follow "a[rel=next]"`.
+
+### 0.5, output and packaging
+
+- PDF export of pages (engine capture to PDF).
+- `llms.txt` generator: local, heuristic (map + page titles/descriptions),
+  no cloud call (Firecrawl's version is cloud-only).
+- RAG-pack: one zip of Markdown files plus index for LLM ingestion.
+- Full Firecrawl metadata parity (page title via engine eval) and SDK
+  examples for Python/Node.
 
 ## Credits
 
