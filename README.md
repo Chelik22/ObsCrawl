@@ -35,6 +35,13 @@ What these numbers do not hide:
 
 ObsCrawl requires Rust 1.80+ and the [Obscura engine](https://github.com/h4ckf0r0day/obscura/releases) (v0.2.8 or newer).
 
+**One engine download covers both modes.** Grab the `-stealth` archive
+from Obscura releases (it includes the full rendering engine plus the
+stealth transport). Plain (non-stealth) requests are the same binary run
+without `--stealth`, so there is no second browser to install: every
+ObsCrawl command and the antibot escalation ladder switch modes with the
+flag at runtime.
+
 Build and install from source:
 
 ```bash
