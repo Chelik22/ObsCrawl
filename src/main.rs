@@ -11,6 +11,7 @@ mod fetch;
 mod map;
 mod mcp;
 mod scrape;
+mod serve;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -174,6 +175,21 @@ enum Commands {
     },
     /// Run as an MCP server over stdio for AI agents
     Mcp,
+    /// Local HTTP control API over the same tools (binds 127.0.0.1)
+    Serve {
+        /// Bind address host (loopback only unless --allow-remote)
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// TCP port for the HTTP API
+        #[arg(long, default_value_t = 8090)]
+        port: u16,
+        /// HTTP worker threads
+        #[arg(long, default_value_t = 4)]
+        workers: usize,
+        /// Allow binding a non-loopback host (API has no auth!)
+        #[arg(long)]
+        allow_remote: bool,
+    },
     /// Report where the engine is and whether it answers
     Doctor,
 }
@@ -331,6 +347,17 @@ fn main() -> anyhow::Result<()> {
             },
         ),
         Commands::Mcp => mcp::run(),
+        Commands::Serve {
+            host,
+            port,
+            workers,
+            allow_remote,
+        } => serve::run(&serve::ServeArgs {
+            host,
+            port,
+            workers,
+            allow_remote,
+        }),
         Commands::Doctor => {
             println!("engine: {}", engine.display());
             println!("version: {}", engine::engine_version(&engine));

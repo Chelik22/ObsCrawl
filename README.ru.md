@@ -93,6 +93,7 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl screenshot <url>` | PNG всей страницы штатным захватом движка | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Скриптовые действия на странице + скриншот после | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP-сервер поверх stdio для ИИ-агентов | инструменты `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
+| `obscrawl serve` | Локальный HTTP control API поверх тех же инструментов | `--host 127.0.0.1`, `--port 8090`, `--workers`, `--allow-remote` |
 | `obscrawl doctor` | Какой движок используется, его версия, состояние `OBSCURA_BIN` | — |
 
 Глобально: `--engine <path>` перекрывает поиск движка для любой команды.
@@ -116,6 +117,31 @@ MCP-клиент) вызывают все команды как инструме
 PNG. Пример вызова агента: `act` со списком
 `["click:#cookie-accept", "wait:500", "scroll:bottom"]` и путём скриншота —
 агент получает состояние страницы после действий.
+
+## HTTP API (serve)
+
+`obscrawl serve` поднимает локальный control API поверх тех же
+инструментов, что и MCP-сервер. По умолчанию биндится на `127.0.0.1` и
+отказывается от не-loopback хостов без `--allow-remote` (у API нет
+аутентификации). Это control API, а не путь скрейпинга: каждый веб-запрос
+по-прежнему идёт через движок obscura.
+
+```bash
+obscrawl serve --port 8090
+
+curl http://127.0.0.1:8090/health
+curl -X POST http://127.0.0.1:8090/v1/map \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://quotes.toscrape.com","limit":3}'
+curl -X POST http://127.0.0.1:8090/v1/fetch \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com","format":"firecrawl-json"}'
+```
+
+Эндпоинты: `GET /health`, `GET /` (список), и `POST /v1/<инструмент>` для
+`fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act`. Тела запросов — те
+же аргументы, что в схемах MCP-инструментов; ответы —
+`{"ok":true,"result":"..."}` или `{"ok":false,"error":"..."}`.
 
 ## Установка как скилла для агента
 
@@ -163,23 +189,24 @@ npx skills add Chelik22/ObsCrawl --skill obscrawl -a <ваш-агент>
 
 ## Дорожная карта
 
-### Поиск, план возврата
+### Поиск, удалён в 0.4.0, вернётся через self-hosted SearXNG
 
 Команда `search` вышла в 0.3.0 и удалена в 0.4.0 после живой проверки:
 все безключевые бэкенды общего веба провалились для отпечатков движка
 (DuckDuckGo душит их даже в stealth-режиме, публичные API Marginalia и
-4get не отвечали, searx.be отдавал капчу, Mojeek отдавал пустую оболочку
-и прячет выдачу за своим API с ключом). Путь возврата — **бэкенд на
-self-hosted SearXNG**: вы запускаете SearXNG локально (один Docker-контейнер),
-ObsCrawl получает `search --backend searxng --searx-url http://localhost:8080`,
+4get не отвечали, searx.be отдавал капчу, Mojeek прячет выдачу за своим
+API с ключом). Код парсинга лежит в истории (`v0.3.0`). Путь возврата:
+вы запускаете SearXNG локально (один Docker-контейнер), ObsCrawl
+получает `search --backend searxng --searx-url http://localhost:8080`,
 и результаты метапоиска идут с вашего собственного инстанса: без капчи,
-без ключей, с полным покрытием веба. Код парсинга 0.3.0 лежит в истории
-(`v0.3.0`) и вернётся, как только этот бэкенд доедет.
+без ключей, с полным покрытием веба.
 
-### 0.3/0.4, serve и извлечение
+### Serve: сделано в 0.5.0; извлечение — дальше
 
-- `serve`-режим: HTTP API + batch-скрейп на долгоживущей сессии движка
-  (там же откроются многошаговые текстовые `act`-сессии через CDP)
+- ~~`serve`-режим~~: **вышел в 0.5.0** (`obscrawl serve`, локальный HTTP
+  API). Поверх него ещё запланированы батч-эндпоинты на долгоживущей
+  сессии движка и многошаговые текстовые `act`-сессии через CDP.
+- Поисковый бэкенд SearXNG (self-hosted инстанс, см. выше).
 - Автодетект главного контента: одним eval-вызовом движка прощупываем
   типовые селекторы статьи, потом перезапрашиваем с
   `--selector <победитель>` (без HTML-парсера внутри ObsCrawl).

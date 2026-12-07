@@ -6,6 +6,36 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.5.0 — 2026-12-07
+
+`serve`: a local HTTP control API over the same tools the MCP server and
+the CLI expose.
+
+### Added
+
+- **`obscrawl serve`** — binds `127.0.0.1:8090` by default, refuses
+  non-loopback hosts without `--allow-remote` (the API has no
+  authentication). Endpoints: `GET /health`, `GET /` (endpoint list), and
+  `POST /v1/<tool>` for fetch, scrape, crawl, map, screenshot, act —
+  request bodies use the MCP tool arguments; responses are
+  `{"ok":true,"result":...}` / `{"ok":false,"error":...}`. Tool dispatch
+  is shared with the MCP server (one implementation, two transports).
+  Worker threads configurable via `--workers`.
+- CI is green again: the MCP unknown-tool test was environment-dependent
+  (it resolved the engine before validating the tool name and failed on
+  machines without obscura). Tool-name validation now happens first, and
+  the fix is enforced by the test itself.
+
+### Decisions
+
+- The HTTP API is a **control API, not a scraping path**: it binds
+  loopback by default, refuses remote binds without an explicit flag, and
+  every web request still goes through the obscura engine. The
+  "no network stack" rule covers scraping traffic; a local control
+  channel is a different thing and is now explicitly documented as such.
+- tiny_http (MIT/Apache) was added as the only server dependency: a
+  ~100-line local API did not justify hand-rolling HTTP parsing.
+
 ## 0.4.0 — 2026-12-07
 
 Search removed (breaking, pre-1.0): live probing showed no reliable

@@ -259,7 +259,8 @@ fn resolve_engine() -> Result<PathBuf> {
 }
 
 /// Dispatch a tools/call. Each arm mirrors the CLI command of the same name.
-fn call_tool(name: &str, args: &Value) -> Result<String> {
+/// Shared by the MCP server and the HTTP API (`serve`).
+pub fn call_tool(name: &str, args: &Value) -> Result<String> {
     // Validate the tool name before touching the engine: CI and headless
     // machines have no obscura binary, and "unknown tool" must be reported
     // as such there too.

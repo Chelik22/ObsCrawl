@@ -92,6 +92,7 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Scripted in-page actions, then optional screenshot | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP server over stdio for AI agents | exposes `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
+| `obscrawl serve` | Local HTTP control API over the same tools | `--host 127.0.0.1`, `--port 8090`, `--workers`, `--allow-remote` |
 | `obscrawl doctor` | Which engine is used, its version, `OBSCURA_BIN` state | — |
 
 Global: `--engine <path>` overrides engine discovery for any command.
@@ -116,6 +117,31 @@ content, errors as `isError` results, and `screenshot` returns the PNG
 path. Example agent call: `act` with
 `["click:#cookie-accept", "wait:500", "scroll:bottom"]` and a screenshot
 path — the agent gets the page state after the interactions.
+
+## HTTP API (serve)
+
+`obscrawl serve` starts a local control API that wraps the same tools the
+MCP server exposes. It binds `127.0.0.1` by default and refuses
+non-loopback hosts without `--allow-remote` (the API has no
+authentication). It is a control API, not a scraping path: every web
+request still goes through the obscura engine.
+
+```bash
+obscrawl serve --port 8090
+
+curl http://127.0.0.1:8090/health
+curl -X POST http://127.0.0.1:8090/v1/map \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://quotes.toscrape.com","limit":3}'
+curl -X POST http://127.0.0.1:8090/v1/fetch \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com","format":"firecrawl-json"}'
+```
+
+Endpoints: `GET /health`, `GET /` (list), and `POST /v1/<tool>` for
+`fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act`. Request bodies use
+the same arguments as the MCP tool schemas; responses are
+`{"ok":true,"result":"..."}` or `{"ok":false,"error":"..."}`.
 
 ## Install as an agent skill
 
@@ -161,25 +187,26 @@ files, binary, and verification on its own.
 
 ## Roadmap
 
-### Search, plan for return
+### Search, removed in 0.4.0, returns via self-hosted SearXNG
 
 A `search` command shipped in 0.3.0 and was removed in 0.4.0 after live
 probing: every keyless general-web backend failed for engine fingerprints
 (DuckDuckGo throttles them even in stealth mode, Marginalia and 4get
-public APIs were unreachable, searx.be served a captcha, Mojeek served an
-empty shell and gates results behind its keyed API). The planned return
-path is a **self-hosted SearXNG backend**: you run SearXNG locally (one
-Docker container), ObsCrawl gets `search --backend searxng --searx-url
-http://localhost:8080`, and the meta-search results come from your own
-instance with no captcha, no keys, and full general-web coverage. The
-0.3.0 parsing code lives in git history (`v0.3.0`) and comes back as soon
-as this backend lands.
+public APIs were unreachable, searx.be served a captcha, Mojeek gated
+results behind its keyed API). The parsing code lives in git history
+(`v0.3.0`). The return path: you run SearXNG locally (one Docker
+container), ObsCrawl gets `search --backend searxng --searx-url
+http://localhost:8080`, and meta-search results come from your own
+instance with no captcha, no keys, and full general-web coverage.
 
 ### 0.3/0.4, serve and extraction
 
-- `serve` mode: HTTP API + batch scrape over a long-lived engine session
-  (also unlocks multi-step `act` round-trips through CDP, where awaited
-  text results become possible)
+- ~~`serve` mode~~: **shipped in 0.5.0** (`obscrawl serve`, local HTTP API).
+  Still planned on top of it: batch endpoints over a long-lived engine
+  session and multi-step `act` round-trips through CDP, where awaited
+  text results become possible.
+- Search backend for a **self-hosted SearXNG instance** (see the removal
+  note at the top of this section).
 - Automatic main-content detection: probe common article selectors in one
   engine eval, then re-fetch with `--selector <winner>` (no HTML parser in
   ObsCrawl itself).
