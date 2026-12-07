@@ -233,6 +233,29 @@ Planned:
 - `Crawl-delay` parsing from raw `robots.txt`, content-hash change tracking, and pagination walking (`--follow`).
 - PDF export, local `llms.txt` generation, RAG zip packaging, and page title metadata in `firecrawl-json`.
 
+### Automation sessions (the Playwright and Selenium analog)
+
+For parser scripts that run many workers, the pain with Selenium/Playwright
+is the browser farm: each Chromium worker costs hundreds of MB, and real
+anti-bot work needs every worker to look like a different person. ObsCrawl
+gets there with engine flags and a session pool:
+
+- **Session pool file** (`--sessions workers.yaml`): each entry is one
+  identity, proxy, user-agent, stealth on/off, and its own storage folder
+  (`--storage-dir` gives every worker an isolated cookie jar and
+  localStorage). Workers of `crawl`, `scrape`, `act` rotate through the
+  pool, so 20 threads look like 20 different visitors for roughly 1 GB of
+  RAM instead of a 4 to 8 GB Chrome farm.
+- **Serve as the scripting surface**: parser scripts in Python, Node or
+  anything else drive `POST /v1/act`, `/v1/fetch`, `/v1/crawl` over the
+  local HTTP API instead of WebDriver.
+- **Upstream engine asks** (obscura issues, not ObsCrawl code): timezone
+  and locale emulation, viewport and device-screen emulation, a set-cookies
+  API (today only a cookie dump exists), and in-engine session reuse.
+- Honest limits today: no request interception, no full DevTools scripting
+  from the CLI (CDP through `serve` is the path), and identity separation
+  is per worker process, not per tab.
+
 ## Credits and license
 
 - [Obscura](https://github.com/h4ckf0r0day/obscura): Apache-2.0 engine that performs all fetching and rendering. ObsCrawl wraps its binary without modifying or embedding it.
