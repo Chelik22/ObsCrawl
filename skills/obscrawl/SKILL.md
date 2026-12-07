@@ -53,6 +53,9 @@ obscrawl screenshot <url> -o page.png
 # In-page actions, then screenshot of the result
 obscrawl act <url> --action "click:#cookie-accept" --action "wait:500" \
   --action "scroll:bottom" --screenshot after.png
+
+# Session identity: proxy + timezone per call (Linux hosts honor timezone)
+obscrawl fetch <url> --proxy socks5://127.0.0.1:1080 --timezone "America/New_York"
 ```
 
 Every command also accepts `--stealth`, `--user-agent <ua>`, `--timeout <s>`

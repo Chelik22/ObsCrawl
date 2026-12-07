@@ -21,6 +21,7 @@ pub struct ActArgs {
     pub stealth: bool,
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
+    pub timezone: Option<String>,
 }
 
 /// Compose `--action` strings into one async JS snippet for `--eval`.
@@ -103,6 +104,7 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
             args.stealth,
             args.user_agent.as_deref(),
             args.proxy.as_deref(),
+            args.timezone.as_deref(),
         )?
     } else {
         let js = compose_js(&args.actions)?;
@@ -120,6 +122,9 @@ pub fn run(engine: &PathBuf, args: &ActArgs) -> Result<()> {
         }
         if let Some(proxy) = args.proxy.as_deref() {
             cmd.args(["--proxy", proxy]);
+        }
+        if let Some(tz) = args.timezone.as_deref() {
+            cmd.env("OBSCURA_TIMEZONE", tz);
         }
         if let Some(png) = &args.screenshot {
             cmd.arg("--screenshot").arg(png);

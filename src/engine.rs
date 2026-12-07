@@ -149,6 +149,7 @@ pub fn fetch_page(
     selector: Option<&str>,
     wait_secs: Option<u64>,
     proxy: Option<&str>,
+    timezone: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -169,6 +170,11 @@ pub fn fetch_page(
     }
     if let Some(proxy) = proxy {
         cmd.args(["--proxy", proxy]);
+    }
+    // Works on Linux (TZ env feeds V8/ICU); a no-op on Windows hosts, where
+    // ICU reads the system API. Kept for session pools on servers.
+    if let Some(tz) = timezone {
+        cmd.env("OBSCURA_TIMEZONE", tz);
     }
     // `--` ends the flag section: a URL like `-x` can never be parsed as a
     // flag by the engine.
@@ -192,7 +198,18 @@ pub fn fetch_dump(
     timeout_secs: u64,
     stealth: bool,
 ) -> Result<String> {
-    fetch_page(engine, url, dump, timeout_secs, stealth, None, None, None, None)
+    fetch_page(
+        engine,
+        url,
+        dump,
+        timeout_secs,
+        stealth,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
 }
 
 /// A raw body through the engine — used for robots.txt and sitemaps.
@@ -274,6 +291,7 @@ pub fn fetch_markdown_auto(
     user_agent: Option<&str>,
     selector: Option<&str>,
     proxy: Option<&str>,
+    timezone: Option<&str>,
 ) -> Result<String> {
     let attempt = |settle: Option<u64>, with_stealth: bool| {
         fetch_page(
@@ -286,6 +304,7 @@ pub fn fetch_markdown_auto(
             selector,
             settle,
             proxy,
+            timezone,
         )
     };
 
@@ -329,6 +348,7 @@ pub fn fetch_eval(
     stealth: bool,
     user_agent: Option<&str>,
     proxy: Option<&str>,
+    timezone: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -345,6 +365,9 @@ pub fn fetch_eval(
     }
     if let Some(proxy) = proxy {
         cmd.args(["--proxy", proxy]);
+    }
+    if let Some(tz) = timezone {
+        cmd.env("OBSCURA_TIMEZONE", tz);
     }
     cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;
@@ -367,6 +390,7 @@ pub fn screenshot(
     stealth: bool,
     user_agent: Option<&str>,
     proxy: Option<&str>,
+    timezone: Option<&str>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -383,6 +407,9 @@ pub fn screenshot(
     }
     if let Some(proxy) = proxy {
         cmd.args(["--proxy", proxy]);
+    }
+    if let Some(tz) = timezone {
+        cmd.env("OBSCURA_TIMEZONE", tz);
     }
     cmd.arg("--").arg(url);
     let captured = run_captured(&mut cmd, engine_timeout(timeout_secs))?;

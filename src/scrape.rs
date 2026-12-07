@@ -19,6 +19,7 @@ pub struct ScrapeArgs {
     pub stealth: bool,
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
+    pub timezone: Option<String>,
 }
 
 pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
@@ -36,6 +37,10 @@ pub fn run(engine: &PathBuf, args: &ScrapeArgs) -> Result<()> {
     if let Some(proxy) = &args.proxy {
         // Global engine flag, so it goes before the subcommand.
         cmd.arg("--proxy").arg(proxy);
+    }
+    if let Some(tz) = &args.timezone {
+        // OBSCURA_TIMEZONE: effective on Linux hosts (V8/ICU reads TZ).
+        cmd.env("OBSCURA_TIMEZONE", tz);
     }
     cmd.arg("scrape");
     cmd.args([

@@ -32,6 +32,7 @@ pub struct CrawlOptions {
     pub ignore_robots: bool,
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
+    pub timezone: Option<String>,
     /// Fixed post-load settle per fetch, seconds. `None` = smart fetch
     /// (fast-first with the safe re-request); a fixed value trades patience
     /// for crawl throughput.
@@ -164,6 +165,7 @@ impl RobotsCache {
                     None,
                     Some(0),
                     self.proxy.as_deref(),
+                    None,
                 );
                 let robot = match fetched {
                     Ok(text)
@@ -280,6 +282,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 None,
                                 Some(w),
                                 opts.proxy.as_deref(),
+                                opts.timezone.as_deref(),
                             )?,
                             None => engine::fetch_markdown_auto(
                                 engine,
@@ -289,6 +292,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                                 opts.user_agent.as_deref(),
                                 None,
                                 opts.proxy.as_deref(),
+                                opts.timezone.as_deref(),
                             )?,
                         };
 

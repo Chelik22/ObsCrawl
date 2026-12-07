@@ -6,6 +6,24 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.7.0 — 2026-12-07
+
+Timezone support for session pools: the automation-sessions roadmap item
+"stealth with timezones" is now possible on Linux hosts through the
+engine's own `OBSCURA_TIMEZONE` mechanism.
+
+### Added
+
+- **`--timezone <tz>`** on fetch, scrape, crawl, screenshot, act, and the
+  MCP/serve tool schemas: sets `OBSCURA_TIMEZONE` for the engine process
+  (V8/ICU pick it up for `Date` and `Intl`). Effective on Linux hosts;
+  on Windows the engine's ICU reads the system timezone and the flag is a
+  no-op (upstream limitation, documented). Verified: the flag reaches the
+  engine process on every call.
+- Engine on the reference machine was upgraded to the latest upstream
+  release build, which ships `OBSCURA_TIMEZONE` support, the profiles
+  fingerprint-rotation module, and `webdriver` build feature.
+
 ## 0.6.0 — 2026-12-07
 
 Antibot escalation ladder and proxy support: the answer to walls that

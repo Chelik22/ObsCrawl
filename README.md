@@ -107,6 +107,11 @@ Global flag for every command: `--engine <path>` (`-e <path>`).
 | `obscrawl serve` | Start local HTTP control API | `--host` (`127.0.0.1`), `--port` (8090), `--workers` (4), `--allow-remote` |
 | `obscrawl doctor` | Print resolved engine path, version, and `OBSCURA_BIN` | None |
 
+Anti-bot toolkit: `--proxy <url>` and `--timezone <tz>` (engine timezone,
+effective on Linux hosts) are available on fetch, scrape, crawl,
+screenshot, and act; `fetch` and `crawl` additionally escalate blocked or
+thin responses through plain, stealth, and stealth-plus-settle attempts.
+
 Note on `scrape`: the CLI `obscrawl scrape` passes arguments directly to `obscura scrape` (so `--format` defaults to `json` and accepts engine formats like `json` or `text`). The MCP and HTTP `scrape` tool runs sequentially via `fetch` inside the process, defaults to `markdown`, and also accepts `firecrawl-json`.
 
 ## MCP server for AI agents
@@ -255,15 +260,19 @@ What that means in practice:
   `connectOverCDP` to it. Same scripts you would write for Chrome, but
   the engine is the tens-of-MB Rust browser.
 - **ObsCrawl session pool** (`--sessions workers.yaml`, planned): proxy +
-  user-agent + storage-dir per worker, rotated across `crawl`/`scrape`/
-  `act`, so 20 threads look like 20 different visitors for ~1 GB of RAM.
+  user-agent + storage-dir + timezone per worker, rotated across
+  `crawl`/`scrape`/`act`, so 20 threads look like 20 different visitors
+  for ~1 GB of RAM.
+- **Timezone** is exposed via `--timezone` (sets the engine's
+  `OBSCURA_TIMEZONE`); it is effective on Linux hosts, where V8/ICU read
+  the TZ environment. On Windows hosts it is currently a no-op.
 - **Upstream asks** (obscura is Apache-2.0, contributions welcome):
-  timezone and locale emulation are the real gaps; a set-cookies CLI flag
-  would help too. Forking is allowed by the license but is the last
-  resort while upstream is this active.
+  timezone override on Windows hosts, locale emulation, a set-cookies CLI
+  flag. Forking is allowed by the license but is the last resort while
+  upstream is this active.
 - Honest limits today: no request interception from the CLI (CDP only),
   identity separation is per worker process or per CDP context, not per
-  tab, and timezone/locale need upstream work.
+  tab.
 
 ## Credits and license
 

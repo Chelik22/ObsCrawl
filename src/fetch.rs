@@ -16,6 +16,7 @@ pub struct FetchArgs {
     pub main_content: bool,
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
+    pub timezone: Option<String>,
     pub wait_secs: Option<u64>,
     pub timeout_secs: u64,
     pub stealth: bool,
@@ -83,6 +84,7 @@ fn effective_selector(
         args.stealth,
         args.user_agent.as_deref(),
         args.proxy.as_deref(),
+        args.timezone.as_deref(),
     )?;
     match pick_main_content_selector(probe.trim()) {
         Some(sel) => {
@@ -128,6 +130,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             args.stealth,
             args.user_agent.as_deref(),
             args.proxy.as_deref(),
+            args.timezone.as_deref(),
         )?
     } else if (args.format == "markdown" || args.format == "firecrawl-json")
         && args.wait_secs.is_none()
@@ -141,6 +144,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             args.user_agent.as_deref(),
             selector.as_deref(),
             args.proxy.as_deref(),
+            args.timezone.as_deref(),
         )?
     } else {
         engine::fetch_page(
@@ -157,6 +161,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             selector.as_deref(),
             args.wait_secs,
             args.proxy.as_deref(),
+            args.timezone.as_deref(),
         )?
     };
 
