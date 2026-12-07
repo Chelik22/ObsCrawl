@@ -142,40 +142,45 @@ impl RobotsCache {
         if self.ignore {
             return RobotsVerdict { allowed: true };
         }
-        let robot = {
-            let mut cache = self.lock();
-            match cache.get(host) {
-                Some(cached) => cached.clone(),
-                None => {
-                    let robots_url = format!("{}://{}/robots.txt", self.scheme, host);
-                    let fetched = engine::fetch_page(
-                        &self.engine,
-                        &robots_url,
-                        "original",
-                        self.timeout_secs,
-                        false,
-                        self.user_agent.as_deref(),
-                        None,
-                        Some(0),
-                    );
-                    let robot = match fetched {
-                        Ok(text)
-                            if !text.trim().is_empty()
-                                && !text.trim_start().starts_with('<') =>
-                        {
-                            texting_robots::Robot::new(USER_AGENT, text.as_bytes()).ok()
-                        }
-                        // Missing or non-robots body (404 page, HTML error): allow all.
-                        _ => None,
-                    };
-                    let cached = Arc::new(robot);
-                    cache.insert(host.to_string(), cached.clone());
-                    cached
-                }
+        // Fast path: another worker may have cached the robot already.
+        let quick = self.lock().get(host).cloned();
+        let cached = match quick {
+            Some(c) => c,
+            None => {
+                // Fetch outside any lock: a slow robots.txt on one host must
+                // not stall workers heading to other hosts.
+                let robots_url = format!("{}://{}/robots.txt", self.scheme, host);
+                let fetched = engine::fetch_page(
+                    &self.engine,
+                    &robots_url,
+                    "original",
+                    self.timeout_secs,
+                    false,
+                    self.user_agent.as_deref(),
+                    None,
+                    Some(0),
+                );
+                let robot = match fetched {
+                    Ok(text)
+                        if !text.trim().is_empty() && !text.trim_start().starts_with('<') =>
+                    {
+                        // Rules are parsed for the same UA the file was
+                        // downloaded with.
+                        let parse_ua =
+                            self.user_agent.as_deref().unwrap_or(USER_AGENT);
+                        texting_robots::Robot::new(parse_ua, text.as_bytes()).ok()
+                    }
+                    // Missing or non-robots body (404 page, HTML error): allow all.
+                    _ => None,
+                };
+                let cached = Arc::new(robot);
+                self.lock()
+                    .entry(host.to_string())
+                    .or_insert(cached.clone())
+                    .clone()
             }
         };
-        let robot_opt: &Option<texting_robots::Robot> = robot.as_ref();
-        let allowed = match robot_opt {
+        let allowed = match cached.as_ref() {
             Some(r) => r.allowed(path),
             None => true,
         };

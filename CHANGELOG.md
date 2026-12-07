@@ -6,6 +6,21 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.2.4 — 2026-12-07
+
+Follow-ups from the second independent audit (verdict: publishable, 8/10).
+
+### Fixed
+
+- **MCP `act` screenshot path guard** — `..` escapes are rejected like on
+  the other tools (the first audit's "MCP path guards" promise is now
+  closed for every tool).
+- **robots.txt fetch moved out of the cache mutex** — a slow robots.txt on
+  one host no longer stalls workers heading to other hosts.
+- **robots rules are parsed for the same user-agent the file was fetched
+  with** (previously rules were always parsed for `ObsCrawl` even when a
+  custom `--user-agent` did the fetching).
+
 ## 0.2.3 — 2026-12-07
 
 Hardening release from an independent audit, plus the end of the shim

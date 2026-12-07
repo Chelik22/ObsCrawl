@@ -453,7 +453,14 @@ fn call_tool(name: &str, args: &Value) -> Result<String> {
                 .map(|v| v.as_str().map(str::to_string))
                 .collect::<Option<_>>()
                 .context("act: actions items must be strings")?;
-            let screenshot = arg_str(args, "screenshot").map(PathBuf::from);
+            let screenshot = match arg_str(args, "screenshot") {
+                Some(raw) => {
+                    let png = PathBuf::from(raw);
+                    reject_parent_dir(&png, "act: screenshot")?;
+                    Some(png)
+                }
+                None => None,
+            };
             if screenshot.is_none() && actions.iter().all(|a| !a.starts_with("wait:")) {
                 actions.push("wait:250".into());
             }
