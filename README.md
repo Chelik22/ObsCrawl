@@ -77,9 +77,6 @@ obscrawl crawl https://quotes.toscrape.com --limit 50 --out my-out
 # List the URLs a site advertises (sitemap.xml + homepage links)
 obscrawl map https://quotes.toscrape.com
 
-# Keyless web search (wikipedia backend; ddg = general web, best-effort)
-obscrawl search "web scraping" --backend wikipedia --limit 5
-
 # Full-page screenshot
 obscrawl screenshot https://example.com -o page.png
 ```
@@ -92,7 +89,6 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl scrape <url>…` | Many URLs in parallel via engine workers | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS crawl: one Markdown file per page + `index.json`, one engine call per page | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--wait <s>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | URL inventory from sitemap.xml (incl. sitemap index) + homepage links | `--limit`, `--search <text>`, `--timeout <s>` |
-| `obscrawl search <query>` | Keyless web search (backends: wikipedia, ddg) | `--backend wikipedia\|ddg`, `--site <domain>`, `--limit`, `--json`, `--stealth` |
 | `obscrawl screenshot <url>` | Full-page PNG via the engine's native capture | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Scripted in-page actions, then optional screenshot | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP server over stdio for AI agents | exposes `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
@@ -165,14 +161,19 @@ files, binary, and verification on its own.
 
 ## Roadmap
 
-### Shipped in 0.3.0: keyless search
+### Search, plan for return
 
-`obscrawl search "query"` works now: the `wikipedia` backend is reliable
-(keyless API, titles/URLs/snippets), the `ddg` backend does general web
-but DuckDuckGo's bot detection throttles engine fingerprints, so it is
-best-effort (`--stealth` is forced there). Next search steps: more keyless
-backends (public SearXNG instances, Marginalia), a `--fetch` sugar that
-reads the top hits into Markdown.
+A `search` command shipped in 0.3.0 and was removed in 0.4.0 after live
+probing: every keyless general-web backend failed for engine fingerprints
+(DuckDuckGo throttles them even in stealth mode, Marginalia and 4get
+public APIs were unreachable, searx.be served a captcha, Mojeek served an
+empty shell and gates results behind its keyed API). The planned return
+path is a **self-hosted SearXNG backend**: you run SearXNG locally (one
+Docker container), ObsCrawl gets `search --backend searxng --searx-url
+http://localhost:8080`, and the meta-search results come from your own
+instance with no captcha, no keys, and full general-web coverage. The
+0.3.0 parsing code lives in git history (`v0.3.0`) and comes back as soon
+as this backend lands.
 
 ### 0.3/0.4, serve and extraction
 
@@ -190,6 +191,7 @@ reads the top hits into Markdown.
 - Change tracking: content-hash cache, re-crawls rewrite only pages that
   actually changed.
 - Pagination walker: `crawl --follow "a[rel=next]"`.
+- SearXNG search backend (self-hosted instance, see above).
 
 ### 0.5, output and packaging
 

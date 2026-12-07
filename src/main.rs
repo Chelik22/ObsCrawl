@@ -11,7 +11,6 @@ mod fetch;
 mod map;
 mod mcp;
 mod scrape;
-mod search;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -141,28 +140,6 @@ enum Commands {
         search: Option<String>,
         #[arg(long, default_value_t = 30)]
         timeout: u64,
-    },
-    /// Keyless web search via the engine (backend: wikipedia | ddg)
-    Search {
-        /// Search query
-        query: String,
-        /// Search backend (default: wikipedia; ddg = general web, may be throttled)
-        #[arg(long)]
-        backend: Option<String>,
-        /// Restrict results to this domain (adds site:<domain>)
-        #[arg(long)]
-        site: Option<String>,
-        #[arg(long, default_value_t = 10)]
-        limit: usize,
-        /// Print a JSON array of {title, url, snippet}
-        #[arg(long)]
-        json: bool,
-        #[arg(long, default_value_t = 45)]
-        timeout: u64,
-        #[arg(long)]
-        stealth: bool,
-        #[arg(long)]
-        user_agent: Option<String>,
     },
     /// Capture a full-page screenshot
     Screenshot {
@@ -312,28 +289,6 @@ fn main() -> anyhow::Result<()> {
                 limit,
                 search,
                 timeout_secs: timeout,
-            },
-        ),
-        Commands::Search {
-            query,
-            backend,
-            site,
-            limit,
-            json,
-            timeout,
-            stealth,
-            user_agent,
-        } => search::run(
-            &engine,
-            &search::SearchArgs {
-                query,
-                backend,
-                site,
-                limit,
-                json,
-                timeout_secs: timeout,
-                stealth,
-                user_agent,
             },
         ),
         Commands::Screenshot {

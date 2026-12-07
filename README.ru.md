@@ -78,9 +78,6 @@ obscrawl crawl https://quotes.toscrape.com --limit 50 --out my-out
 # Все URL, которые сайт сам анонсирует (sitemap.xml + ссылки с главной)
 obscrawl map https://quotes.toscrape.com
 
-# Веб-поиск без ключей (бэкенд wikipedia; ddg = весь веб, best-effort)
-obscrawl search "web scraping" --backend wikipedia --limit 5
-
 # Скриншот всей страницы
 obscrawl screenshot https://example.com -o page.png
 ```
@@ -93,7 +90,6 @@ obscrawl screenshot https://example.com -o page.png
 | `obscrawl scrape <url>…` | Много URL параллельно через воркеры движка | `--concurrency`, `--format json\|text\|firecrawl-json`, `--eval <js>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl crawl <url>` | BFS-обход: .md на каждую страницу + `index.json` | `--limit`, `--max-depth`, `--concurrency`, `--delay <ms>`, `--include <regex>`, `--exclude <regex>`, `--entire-domain`, `--ignore-robots`, `--out <dir>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl map <url>` | Инвентарь URL из sitemap.xml (включая sitemap-index) + ссылок с главной | `--limit`, `--search <text>`, `--timeout <s>` |
-| `obscrawl search <запрос>` | Веб-поиск без ключей (бэкенды: wikipedia, ddg) | `--backend wikipedia\|ddg`, `--site <домен>`, `--limit`, `--json`, `--stealth` |
 | `obscrawl screenshot <url>` | PNG всей страницы штатным захватом движка | `--output <png>`, `--stealth`, `--user-agent <ua>`, `--timeout <s>` |
 | `obscrawl act <url>` | Скриптовые действия на странице + скриншот после | `--action click:<css>`, `--action scroll:<px\|bottom>`, `--action wait:<ms>`, `--action eval:<js>`, `--screenshot <png>`, `--stealth`, `--user-agent <ua>` |
 | `obscrawl mcp` | MCP-сервер поверх stdio для ИИ-агентов | инструменты `fetch`, `scrape`, `crawl`, `map`, `screenshot`, `act` |
@@ -167,14 +163,18 @@ npx skills add Chelik22/ObsCrawl --skill obscrawl -a <ваш-агент>
 
 ## Дорожная карта
 
-### Сделано в 0.3.0: безключевой поиск
+### Поиск, план возврата
 
-`obscrawl search "запрос"` работает: бэкенд `wikipedia` надёжен
-(безключевое API, заголовки/URL/сниппеты), бэкенд `ddg` ищет по всему
-вебу, но бот-детект DuckDuckGo душит отпечатки движков, поэтому он
-best-effort (`--stealth` там включается принудительно). Дальше по поиску:
-ещё безключевые бэкенды (публичные SearXNG, Marginalia) и сахар `--fetch`,
-который сразу читает верхние попадания в Markdown.
+Команда `search` вышла в 0.3.0 и удалена в 0.4.0 после живой проверки:
+все безключевые бэкенды общего веба провалились для отпечатков движка
+(DuckDuckGo душит их даже в stealth-режиме, публичные API Marginalia и
+4get не отвечали, searx.be отдавал капчу, Mojeek отдавал пустую оболочку
+и прячет выдачу за своим API с ключом). Путь возврата — **бэкенд на
+self-hosted SearXNG**: вы запускаете SearXNG локально (один Docker-контейнер),
+ObsCrawl получает `search --backend searxng --searx-url http://localhost:8080`,
+и результаты метапоиска идут с вашего собственного инстанса: без капчи,
+без ключей, с полным покрытием веба. Код парсинга 0.3.0 лежит в истории
+(`v0.3.0`) и вернётся, как только этот бэкенд доедет.
 
 ### 0.3/0.4, serve и извлечение
 
@@ -191,6 +191,7 @@ best-effort (`--stealth` там включается принудительно)
 - Отслеживание изменений: кэш хэшей контента, повторные обходы
   перезаписывают только реально изменившиеся страницы.
 - Обходчик пагинации: `crawl --follow "a[rel=next]"`.
+- Поисковый бэкенд SearXNG (self-hosted инстанс, см. выше).
 
 ### 0.5, вывод и упаковка
 

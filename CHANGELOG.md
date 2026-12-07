@@ -6,6 +6,28 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.4.0 — 2026-12-07
+
+Search removed (breaking, pre-1.0): live probing showed no reliable
+keyless general-web search backend exists for engine fingerprints today.
+
+### Removed
+
+- The `search` command and the MCP `search` tool (introduced in 0.3.0).
+  Probed live through the engine: DuckDuckGo (html + lite) throttles
+  engine fingerprints even in stealth mode; the public Marginalia and
+  4get APIs did not answer; searx.be served a captcha and has JSON
+  disabled; Mojeek served an empty shell and gates results behind its
+  keyed API. Only the Wikipedia backend worked — not enough to justify a
+  half-feature. The parsing code lives in git history (`v0.3.0`).
+
+### Planned
+
+- Search returns via a **self-hosted SearXNG backend** (`search --backend
+  searxng --searx-url http://localhost:8080`): your own instance means no
+  captcha, no keys, full general-web coverage via meta-search. One Docker
+  container on the user's side.
+
 ## 0.3.0 — 2026-12-07
 
 Keyless web search: the first feature that needs no search-provider
