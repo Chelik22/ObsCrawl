@@ -42,6 +42,12 @@ without `--stealth`, so there is no second browser to install: every
 ObsCrawl command and the antibot escalation ladder switch modes with the
 flag at runtime.
 
+Install from crates.io:
+
+```bash
+cargo install obscrawl
+```
+
 Build and install from source:
 
 ```bash
@@ -52,7 +58,8 @@ cargo install --path .
 cargo build --release
 ```
 
-Prebuilt release archives and `crates.io` publishing are not live yet.
+Prebuilt release archives are not live yet; `cargo install obscrawl`
+already works from crates.io.
 
 ObsCrawl locates the `obscura` binary in this exact order:
 
