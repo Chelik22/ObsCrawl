@@ -150,6 +150,7 @@ pub fn fetch_page(
     wait_secs: Option<u64>,
     proxy: Option<&str>,
     timezone: Option<&str>,
+    storage_dir: Option<&std::path::Path>,
 ) -> Result<String> {
     ensure_http_url(url)?;
     let mut cmd = Command::new(engine);
@@ -175,6 +176,9 @@ pub fn fetch_page(
     // ICU reads the system API. Kept for session pools on servers.
     if let Some(tz) = timezone {
         cmd.env("OBSCURA_TIMEZONE", tz);
+    }
+    if let Some(dir) = storage_dir {
+        cmd.args(["--storage-dir", &dir.to_string_lossy()]);
     }
     // `--` ends the flag section: a URL like `-x` can never be parsed as a
     // flag by the engine.
@@ -204,6 +208,7 @@ pub fn fetch_dump(
         dump,
         timeout_secs,
         stealth,
+        None,
         None,
         None,
         None,
@@ -292,6 +297,7 @@ pub fn fetch_markdown_auto(
     selector: Option<&str>,
     proxy: Option<&str>,
     timezone: Option<&str>,
+    storage_dir: Option<&std::path::Path>,
 ) -> Result<String> {
     let attempt = |settle: Option<u64>, with_stealth: bool| {
         fetch_page(
@@ -305,6 +311,7 @@ pub fn fetch_markdown_auto(
             settle,
             proxy,
             timezone,
+            storage_dir,
         )
     };
 

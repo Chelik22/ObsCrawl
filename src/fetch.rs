@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 
 use crate::engine;
-use crate::util::{cleanup_markdown, firecrawl_envelope};
+use crate::util::{cleanup_markdown, extract_emails, extract_social_links, firecrawl_envelope};
 
 pub struct FetchArgs {
     pub url: String,
@@ -14,6 +14,7 @@ pub struct FetchArgs {
     pub eval: Option<String>,
     pub selector: Option<String>,
     pub main_content: bool,
+    pub extract: Option<String>,
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
     pub timezone: Option<String>,
@@ -145,6 +146,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             selector.as_deref(),
             args.proxy.as_deref(),
             args.timezone.as_deref(),
+            None,
         )?
     } else {
         engine::fetch_page(
@@ -162,6 +164,7 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
             args.wait_secs,
             args.proxy.as_deref(),
             args.timezone.as_deref(),
+            None,
         )?
     };
 
@@ -173,6 +176,29 @@ pub fn run(engine: &PathBuf, args: &FetchArgs) -> Result<()> {
     if args.format == "firecrawl-json" {
         let envelope = firecrawl_envelope(&args.url, &body);
         let text = serde_json::to_string_pretty(&envelope).context("serializing envelope")?;
+        match &args.output {
+            Some(path) => {
+                std::fs::write(path, text.as_bytes())
+                    .with_context(|| format!("writing {}", path.display()))?;
+                eprintln!("saved {}", path.display());
+            }
+            None => println!("{text}"),
+        }
+        return Ok(());
+    }
+
+    if let Some(kind) = &args.extract {
+        if kind != "contacts" {
+            anyhow::bail!("unsupported --extract {kind}; only 'contacts' is implemented");
+        }
+        let emails = extract_emails(&body);
+        let socials = extract_social_links(&body, &base);
+        let payload = serde_json::json!({
+            "url": args.url,
+            "emails": emails,
+            "social_links": socials,
+        });
+        let text = serde_json::to_string_pretty(&payload).context("serializing contacts")?;
         match &args.output {
             Some(path) => {
                 std::fs::write(path, text.as_bytes())

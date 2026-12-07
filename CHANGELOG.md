@@ -6,6 +6,33 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.8.0 — 2026-12-07
+
+Automation sessions, pagination, change tracking, contacts, llms.txt and
+RAG-pack: the parser-farm feature set.
+
+### Added
+
+- **Session pool** (`crawl --sessions workers.json`, also on the MCP crawl
+  tool): each entry is a worker identity, proxy, user-agent, timezone,
+  storage-dir (isolated cookie jar) and stealth, rotated round-robin
+  across workers. 20 threads look like 20 different visitors for ~1 GB of
+  RAM instead of a Chrome farm.
+- **Pagination walker**: `crawl --follow "a[rel=next]"` asks each page for
+  the next-page link (one sync eval) and queues it with priority.
+- **crawl-delay from robots.txt**: the raw robots.txt is regex-parsed for
+  `Crawl-delay` and raises the per-host pacing floor (our parser crate
+  hides it, the text still has it).
+- **Change tracking**: pages are content-hashed; re-crawls into the same
+  `--out` skip rewriting pages whose hash is unchanged. Disable with
+  `--no-track-changes`.
+- **`fetch --extract contacts`**: emails and social/profile links from a
+  page, as JSON.
+- **`obscrawl llms <url>`**: local llms.txt generator (site map + page
+  summaries, heuristic, no cloud calls).
+- **`obscrawl pack <dir>`**: zip a crawl output directory (Markdown +
+  index.json) for RAG ingestion or archiving.
+
 ## 0.7.0 — 2026-12-07
 
 Timezone support for session pools: the automation-sessions roadmap item

@@ -3,20 +3,25 @@
 //! One Markdown dump per page: content and the link frontier come from the
 //! same dump (links are extracted from the cleaned Markdown, where they are
 //! already absolute). One engine spawn per page, depth-limited frontier,
-//! robots.txt compliance, real per-host pacing.
+//! robots.txt compliance (with crawl-delay), real per-host pacing,
+//! optional session pool for per-worker identities, and change tracking
+//! (unchanged pages are not rewritten).
 //! Scope semantics mirror firecrawl-local: stay under the start path by
 //! default, widen to the whole host with `--entire-domain`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::LazyLock;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
+use regex::Regex;
 use serde::Serialize;
 
 use crate::engine;
+use crate::sessions::SessionPool;
 use crate::util;
 
 pub struct CrawlOptions {
@@ -33,6 +38,15 @@ pub struct CrawlOptions {
     pub user_agent: Option<String>,
     pub proxy: Option<String>,
     pub timezone: Option<String>,
+    /// Session pool: per-worker identities (proxy/user-agent/timezone/
+    /// storage-dir/stealth), rotated round-robin across workers.
+    pub sessions: Option<Arc<SessionPool>>,
+    /// CSS selector for the "next page" link; after each page ObsCrawl asks
+    /// the engine for that link's href and queues it with priority.
+    pub follow: Option<String>,
+    /// Skip rewriting pages whose content hash did not change since the
+    /// previous crawl into the same out_dir.
+    pub track_changes: bool,
     /// Fixed post-load settle per fetch, seconds. `None` = smart fetch
     /// (fast-first with the safe re-request); a fixed value trades patience
     /// for crawl throughput.
@@ -45,6 +59,8 @@ struct PageRecord {
     url: String,
     file: String,
     depth: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unchanged: bool,
 }
 
 #[derive(Serialize)]
@@ -56,6 +72,7 @@ struct CrawlIndex {
 
 struct RobotsVerdict {
     allowed: bool,
+    crawl_delay_ms: Option<u64>,
 }
 
 /// Real per-host pacing: requests to one host are spaced at least
@@ -101,8 +118,12 @@ impl HostPacer {
     }
 }
 
+static CRAWL_DELAY_RE: LazyLock<Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"(?im)^\s*crawl-delay\s*:\s*([0-9]+(?:\.[0-9]+)?)").expect("static regex")
+});
+
 /// robots.txt per host, loaded through the engine like any page.
-/// The parsed robot stays cached; per-URL allowance is asked from it.
+/// The parsed robot and the raw crawl-delay stay cached per host.
 struct RobotsCache {
     engine: PathBuf,
     timeout_secs: u64,
@@ -110,7 +131,7 @@ struct RobotsCache {
     scheme: String,
     user_agent: Option<String>,
     proxy: Option<String>,
-    cache: Mutex<HashMap<String, Arc<Option<texting_robots::Robot>>>>,
+    cache: Mutex<HashMap<String, Arc<(Option<texting_robots::Robot>, Option<u64>)>>>,
 }
 
 const USER_AGENT: &str = "ObsCrawl";
@@ -137,15 +158,18 @@ impl RobotsCache {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Option<texting_robots::Robot>>>> {
-        // A poisoned lock still holds valid scheduling data; recover instead
-        // of cascading a panic through every worker.
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<(Option<texting_robots::Robot>, Option<u64>)>>> {
+        // A poisoned lock still holds valid data; recover instead of
+        // cascading a panic through every worker.
         self.cache.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn verdict(&self, host: &str, path: &str) -> RobotsVerdict {
         if self.ignore {
-            return RobotsVerdict { allowed: true };
+            return RobotsVerdict {
+                allowed: true,
+                crawl_delay_ms: None,
+            };
         }
         // Fast path: another worker may have cached the robot already.
         let quick = self.lock().get(host).cloned();
@@ -166,8 +190,9 @@ impl RobotsCache {
                     Some(0),
                     self.proxy.as_deref(),
                     None,
+                    None,
                 );
-                let robot = match fetched {
+                let parsed = match fetched {
                     Ok(text)
                         if !text.trim().is_empty() && !text.trim_start().starts_with('<') =>
                     {
@@ -175,23 +200,30 @@ impl RobotsCache {
                         // downloaded with.
                         let parse_ua =
                             self.user_agent.as_deref().unwrap_or(USER_AGENT);
-                        texting_robots::Robot::new(parse_ua, text.as_bytes()).ok()
+                        let rules =
+                            texting_robots::Robot::new(parse_ua, text.as_bytes()).ok();
+                        let delay = CRAWL_DELAY_RE
+                            .captures_iter(&text)
+                            .next()
+                            .and_then(|c| c[1].parse::<f64>().ok())
+                            .map(|s| (s * 1000.0).round() as u64);
+                        (rules, delay)
                     }
                     // Missing or non-robots body (404 page, HTML error): allow all.
-                    _ => None,
+                    _ => (None, None),
                 };
-                let cached = Arc::new(robot);
+                let cached = Arc::new(parsed);
                 self.lock()
                     .entry(host.to_string())
                     .or_insert(cached.clone())
                     .clone()
             }
         };
-        let allowed = match cached.as_ref() {
-            Some(r) => r.allowed(path),
-            None => true,
-        };
-        RobotsVerdict { allowed }
+        let (rules, crawl_delay_ms) = &*cached;
+        RobotsVerdict {
+            allowed: rules.as_ref().map(|r| r.allowed(path)).unwrap_or(true),
+            crawl_delay_ms: *crawl_delay_ms,
+        }
     }
 }
 
@@ -207,6 +239,37 @@ fn passes_filters(url_str: &str, opts: &CrawlOptions) -> bool {
         }
     }
     true
+}
+
+/// Identity for one engine call: session fields win, CLI flags fill gaps.
+struct WorkerIdentity {
+    stealth: bool,
+    user_agent: Option<String>,
+    proxy: Option<String>,
+    timezone: Option<String>,
+    storage_dir: Option<PathBuf>,
+}
+
+fn identity_for(
+    sess: Option<crate::sessions::Session>,
+    opts: &CrawlOptions,
+) -> WorkerIdentity {
+    match sess {
+        Some(s) => WorkerIdentity {
+            stealth: opts.stealth || s.stealth,
+            user_agent: s.user_agent.or_else(|| opts.user_agent.clone()),
+            proxy: s.proxy.or_else(|| opts.proxy.clone()),
+            timezone: s.timezone.or_else(|| opts.timezone.clone()),
+            storage_dir: s.storage_dir,
+        },
+        None => WorkerIdentity {
+            stealth: opts.stealth,
+            user_agent: opts.user_agent.clone(),
+            proxy: opts.proxy.clone(),
+            timezone: opts.timezone.clone(),
+            storage_dir: None,
+        },
+    }
 }
 
 pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()> {
@@ -227,12 +290,22 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
         opts.proxy.clone(),
     );
     let pacer = HostPacer::new();
+    let sessions = opts.sessions.as_ref().map(|p| p.clone());
+
+    // Change tracking: url -> content hash from the previous crawl into
+    // this out_dir.
+    let hashes_path = opts.out_dir.join("hashes.json");
+    let prev_hashes: HashMap<String, u64> = std::fs::read_to_string(&hashes_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
 
     let mut frontier: VecDeque<(String, usize)> = VecDeque::new();
     frontier.push_back((start_normalized.clone(), 0));
     let mut visited: HashSet<String> = HashSet::from([start_normalized.clone()]);
     let mut pages: Vec<PageRecord> = Vec::new();
     let mut errors: usize = 0;
+    let mut hashes: HashMap<String, u64> = prev_hashes.clone();
 
     while !frontier.is_empty() && pages.len() < opts.limit {
         // The batch never exceeds the remaining limit, so no page is
@@ -249,104 +322,156 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
             break;
         }
 
-        let results: Vec<Result<(String, usize, String, Vec<String>)>> = thread::scope(|scope| {
-            let handles: Vec<_> = batch
-                .iter()
-                .map(|(url_str, depth)| {
-                    let url_str = url_str.clone();
-                    let depth = *depth;
-                    let start = start.clone();
-                    let robots = &robots;
-                    let pacer = &pacer;
-                    let opts = &opts;
-                    let engine = engine;
-                    scope.spawn(move || -> Result<(String, usize, String, Vec<String>)> {
-                        let parsed = url::Url::parse(&url_str)?;
-                        let verdict = robots.verdict(
-                            parsed.host_str().unwrap_or(""),
-                            parsed.path(),
-                        );
-                        if !verdict.allowed {
-                            bail!("robots.txt disallows this path");
-                        }
-                        pacer.wait(parsed.host_str().unwrap_or(""), opts.delay_ms);
+        let results: Vec<Result<(String, usize, String, u64, Vec<String>, Option<String>)>> =
+            thread::scope(|scope| {
+                let handles: Vec<_> = batch
+                    .iter()
+                    .map(|(url_str, depth)| {
+                        let url_str = url_str.clone();
+                        let depth = *depth;
+                        let start = start.clone();
+                        let robots = &robots;
+                        let pacer = &pacer;
+                        let sessions = &sessions;
+                        let opts = &opts;
+                        let engine = engine;
+                        scope.spawn(move || -> Result<(String, usize, String, u64, Vec<String>, Option<String>)> {
+                            let parsed = url::Url::parse(&url_str)?;
+                            let verdict = robots.verdict(
+                                parsed.host_str().unwrap_or(""),
+                                parsed.path(),
+                            );
+                            if !verdict.allowed {
+                                bail!("robots.txt disallows this path");
+                            }
+                            // Crawl-delay from robots.txt raises the floor;
+                            // the politeness flag stays the base.
+                            let effective_delay = verdict
+                                .crawl_delay_ms
+                                .map(|ms| ms.max(opts.delay_ms))
+                                .unwrap_or(opts.delay_ms);
+                            pacer.wait(parsed.host_str().unwrap_or(""), effective_delay);
 
-                        let markdown = match opts.wait_secs {
-                            Some(w) => engine::fetch_page(
-                                engine,
-                                &url_str,
-                                "markdown",
-                                opts.timeout_secs,
-                                opts.stealth,
-                                opts.user_agent.as_deref(),
-                                None,
-                                Some(w),
-                                opts.proxy.as_deref(),
-                                opts.timezone.as_deref(),
-                            )?,
-                            None => engine::fetch_markdown_auto(
-                                engine,
-                                &url_str,
-                                opts.timeout_secs,
-                                opts.stealth,
-                                opts.user_agent.as_deref(),
-                                None,
-                                opts.proxy.as_deref(),
-                                opts.timezone.as_deref(),
-                            )?,
-                        };
+                            let ident = identity_for(
+                                sessions.as_ref().map(|p| p.next()),
+                                opts,
+                            );
 
-                        let cleaned = util::cleanup_markdown(&markdown, &parsed);
-                        let children = util::parse_markdown_links(&cleaned, &parsed)
-                            .into_iter()
-                            .filter_map(|raw| util::normalize_for_visit(&raw))
-                            .filter(|normalized| match url::Url::parse(normalized) {
-                                Ok(child) => util::in_scope(&child, &start, opts.entire_domain),
-                                Err(_) => false,
-                            })
-                            .collect();
-                        Ok((url_str, depth, cleaned, children))
+                            let markdown = match opts.wait_secs {
+                                Some(w) => engine::fetch_page(
+                                    engine,
+                                    &url_str,
+                                    "markdown",
+                                    opts.timeout_secs,
+                                    ident.stealth,
+                                    ident.user_agent.as_deref(),
+                                    None,
+                                    Some(w),
+                                    ident.proxy.as_deref(),
+                                    ident.timezone.as_deref(),
+                                    ident.storage_dir.as_deref(),
+                                )?,
+                                None => engine::fetch_markdown_auto(
+                                    engine,
+                                    &url_str,
+                                    opts.timeout_secs,
+                                    ident.stealth,
+                                    ident.user_agent.as_deref(),
+                                    None,
+                                    ident.proxy.as_deref(),
+                                    ident.timezone.as_deref(),
+                                    ident.storage_dir.as_deref(),
+                                )?,
+                            };
+
+                            let cleaned = util::cleanup_markdown(&markdown, &parsed);
+                            let hash = util::content_hash(&cleaned);
+
+                            // Optional pagination walker: ask the page for
+                            // the next-page link and queue it with priority.
+                            let mut next_page: Option<String> = None;
+                            if let Some(sel) = &opts.follow {
+                                let sel_json =
+                                    serde_json::to_string(sel).unwrap_or_default();
+                                let js = format!(
+                                    "(function(){{var a=document.querySelector({sel_json});return a?(a.href||''):''}})()"
+                                );
+                                if let Ok(href) = engine::fetch_eval(
+                                    engine,
+                                    &url_str,
+                                    &js,
+                                    opts.timeout_secs,
+                                    ident.stealth,
+                                    ident.user_agent.as_deref(),
+                                    ident.proxy.as_deref(),
+                                    ident.timezone.as_deref(),
+                                ) {
+                                    let href = href.trim().to_string();
+                                    if href.starts_with("http") {
+                                        next_page = Some(href);
+                                    }
+                                }
+                            }
+
+                            let children = util::parse_markdown_links(&cleaned, &parsed)
+                                .into_iter()
+                                .filter_map(|raw| util::normalize_for_visit(&raw))
+                                .filter(|normalized| match url::Url::parse(normalized) {
+                                    Ok(child) => {
+                                        util::in_scope(&child, &start, opts.entire_domain)
+                                    }
+                                    Err(_) => false,
+                                })
+                                .collect();
+                            Ok((url_str, depth, cleaned, hash, children, next_page))
+                        })
                     })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| {
-                    handle
-                        .join()
-                        .map_err(|_| anyhow::anyhow!("worker panicked"))
-                        .and_then(|inner| inner)
-                })
-                .collect()
-        });
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| {
+                        handle
+                            .join()
+                            .map_err(|_| anyhow::anyhow!("worker panicked"))
+                            .and_then(|inner| inner)
+                    })
+                    .collect()
+            });
 
+        let mut deferred_follow: Option<String> = None;
         for (index, result) in results.into_iter().enumerate() {
             if pages.len() >= opts.limit {
                 break;
             }
             match result {
-                Ok((url_str, depth, cleaned, children)) => {
+                Ok((url_str, depth, cleaned, hash, children, next_page)) => {
                     let slug = match url::Url::parse(&url_str) {
                         Ok(parsed) => util::slugify(&parsed),
                         Err(_) => url_str.clone(),
                     };
-                    // claim_path creates the file exclusively: two workers of
-                    // one batch can never end up with the same name.
-                    let file_path = util::claim_path(&opts.out_dir, &slug, "md")
-                        .with_context(|| format!("claiming a file for {url_str}"))?;
-                    std::fs::write(&file_path, &cleaned)
-                        .with_context(|| format!("writing {}", file_path.display()))?;
-                    let record = PageRecord {
+                    let unchanged = opts.track_changes
+                        && prev_hashes.get(&url_str).copied() == Some(hash);
+                    if !unchanged {
+                        // claim_path creates the file exclusively: two
+                        // workers of one batch can never share a name.
+                        let file_path = util::claim_path(&opts.out_dir, &slug, "md")
+                            .with_context(|| {
+                                format!("claiming a file for {url_str}")
+                            })?;
+                        std::fs::write(&file_path, &cleaned).with_context(|| {
+                            format!("writing {}", file_path.display())
+                        })?;
+                    }
+                    let file_name = format!("{slug}.md");
+                    pages.push(PageRecord {
                         url: url_str.clone(),
-                        file: file_path
-                            .file_name()
-                            .map(|n| n.to_string_lossy().to_string())
-                            .unwrap_or_default(),
+                        file: file_name,
                         depth,
-                    };
-                    pages.push(record);
+                        unchanged,
+                    });
+                    hashes.insert(url_str.clone(), hash);
                     eprintln!(
-                        "[{}/{}{}] {}",
+                        "[{}/{}{}{}] {}",
                         pages.len(),
                         opts.limit,
                         if depth > 0 {
@@ -354,8 +479,12 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         } else {
                             String::new()
                         },
+                        if unchanged { " unchanged" } else { "" },
                         url_str,
                     );
+                    if let Some(next_url) = &next_page {
+                        deferred_follow = Some(next_url.clone());
+                    }
                     let next_depth = depth + 1;
                     if next_depth <= opts.max_depth {
                         for child in children {
@@ -376,8 +505,19 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                 }
             }
         }
+        // The followed next page goes to the front so it is crawled next.
+        if let Some(next_url) = deferred_follow {
+            if pages.len() < opts.limit {
+                if let Some(norm) = util::normalize_for_visit(&next_url) {
+                    if visited.insert(norm.clone()) {
+                        frontier.push_front((norm, 1));
+                    }
+                }
+            }
+        }
     }
 
+    let unchanged_total = pages.iter().filter(|p| p.unchanged).count();
     let index = CrawlIndex {
         generated_at: chrono_like_timestamp(),
         start: start_normalized.clone(),
@@ -389,10 +529,16 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
         serde_json::to_string_pretty(&index).context("serializing index")?,
     )
     .with_context(|| format!("writing {}", index_path.display()))?;
+    std::fs::write(
+        &hashes_path,
+        serde_json::to_string_pretty(&hashes).context("serializing hashes")?,
+    )
+    .with_context(|| format!("writing {}", hashes_path.display()))?;
 
     eprintln!(
-        "done: {} pages saved, {errors} skipped, index at {}",
+        "done: {} pages saved ({} unchanged), {errors} skipped, index at {}",
         index.pages.len(),
+        unchanged_total,
         index_path.display()
     );
     if index.pages.is_empty() {

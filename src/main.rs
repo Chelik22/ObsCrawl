@@ -8,14 +8,20 @@ mod act;
 mod crawl;
 mod engine;
 mod fetch;
+mod llms;
 mod map;
 mod mcp;
+mod pack;
 mod scrape;
+mod sessions;
 mod serve;
 mod util;
 
-use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::sessions::SessionPool;
+use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(
@@ -53,6 +59,9 @@ enum Commands {
         /// Detect the main content container and dump only it
         #[arg(long)]
         main_content: bool,
+        /// Extract structured data from the dump (only "contacts" today)
+        #[arg(long)]
+        extract: Option<String>,
         /// User-Agent header override sent by the engine
         #[arg(long)]
         user_agent: Option<String>,
@@ -148,6 +157,17 @@ enum Commands {
         /// Engine timezone, e.g. Europe/Berlin (OBSCURA_TIMEZONE; works on Linux hosts)
         #[arg(long)]
         timezone: Option<String>,
+        /// Session pool file: JSON array of worker identities
+        /// (proxy/user-agent/timezone/storage_dir/stealth), rotated per page
+        #[arg(long)]
+        sessions: Option<PathBuf>,
+        /// CSS selector of the "next page" link, followed with priority
+        #[arg(long)]
+        follow: Option<String>,
+        /// Skip rewriting pages whose content hash is unchanged from the
+        /// previous crawl into the same --out directory
+        #[arg(long, default_value_t = true)]
+        track_changes: bool,
         /// Crawl without reading robots.txt (you take responsibility)
         #[arg(long)]
         ignore_robots: bool,
@@ -223,6 +243,33 @@ enum Commands {
         #[arg(long)]
         allow_remote: bool,
     },
+    /// Generate a local llms.txt from a site's map and page summaries
+    Llms {
+        url: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Output file (default: print to stdout)
+        #[arg(long, default_value = "llms.txt")]
+        output: PathBuf,
+        #[arg(long, default_value_t = 45)]
+        timeout: u64,
+        #[arg(long)]
+        stealth: bool,
+        #[arg(long)]
+        user_agent: Option<String>,
+        #[arg(long)]
+        proxy: Option<String>,
+        #[arg(long)]
+        timezone: Option<String>,
+    },
+    /// Pack a crawl output directory into a single zip archive
+    Pack {
+        /// Crawl output directory (contains *.md and index.json)
+        dir: PathBuf,
+        /// Output zip path (default: obscrawl-pack.zip)
+        #[arg(long, default_value = "obscrawl-pack.zip")]
+        out: PathBuf,
+    },
     /// Report where the engine is and whether it answers
     Doctor,
 }
@@ -238,6 +285,7 @@ fn main() -> anyhow::Result<()> {
             eval,
             selector,
             main_content,
+            extract,
             user_agent,
             proxy,
             timezone,
@@ -254,6 +302,7 @@ fn main() -> anyhow::Result<()> {
                 eval,
                 selector,
                 main_content,
+                extract,
                 user_agent,
                 proxy,
                 timezone,
@@ -304,6 +353,9 @@ fn main() -> anyhow::Result<()> {
             user_agent,
             proxy,
             timezone,
+            sessions,
+            follow,
+            track_changes,
             ignore_robots,
         } => {
             let include = include
@@ -316,6 +368,12 @@ fn main() -> anyhow::Result<()> {
                 .map(|pattern| {
                     regex::Regex::new(&pattern)
                         .map_err(|e| anyhow::anyhow!("bad --exclude regex: {e}"))
+                })
+                .transpose()?;
+            let sessions = sessions
+                .map(|p| {
+                    let pool = crate::sessions::load_sessions(&p)?;
+                    Ok::<_, anyhow::Error>(Arc::new(SessionPool::new(pool)))
                 })
                 .transpose()?;
             crawl::run(
@@ -335,6 +393,9 @@ fn main() -> anyhow::Result<()> {
                     user_agent,
                     proxy,
                     timezone,
+                    sessions,
+                    follow,
+                    track_changes,
                     wait_secs: wait,
                     out_dir: out,
                 },
@@ -354,6 +415,32 @@ fn main() -> anyhow::Result<()> {
                 timeout_secs: timeout,
             },
         ),
+        Commands::Llms {
+            url,
+            limit,
+            output,
+            timeout,
+            stealth,
+            user_agent,
+            proxy,
+            timezone,
+        } => llms::run(
+            &engine,
+            &llms::LlmsArgs {
+                url,
+                limit,
+                output: Some(output),
+                timeout_secs: timeout,
+                stealth,
+                user_agent,
+                proxy,
+                timezone,
+            },
+        ),
+        Commands::Pack { dir, out } => pack::run(&pack::PackArgs {
+            dir,
+            out,
+        }),
         Commands::Screenshot {
             url,
             output,

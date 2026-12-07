@@ -6,6 +6,7 @@
 //! Progress goes to stderr.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -15,6 +16,7 @@ use crate::crawl::{self, CrawlOptions};
 use crate::engine;
 use crate::fetch::{pick_main_content_selector, MAIN_CONTENT_PROBE_JS};
 use crate::map;
+use crate::sessions::{load_sessions, SessionPool};
 use crate::util::{cleanup_markdown, firecrawl_envelope};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
@@ -333,6 +335,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     selector.as_deref(),
                     proxy.as_deref(),
                     timezone.as_deref(),
+                    None,
                 )?
             } else {
                 engine::fetch_page(
@@ -350,6 +353,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                     wait_arg,
                     proxy.as_deref(),
                     timezone.as_deref(),
+                    None,
                 )?
             };
             if markdown_ish && !arg_bool(args, "raw") {
@@ -391,6 +395,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                         None,
                         proxy.as_deref(),
                         timezone.as_deref(),
+                        None,
                     )?
                 } else {
                     engine::fetch_page(
@@ -404,6 +409,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                         args.get("wait").and_then(Value::as_u64),
                         proxy.as_deref(),
                         timezone.as_deref(),
+                        None,
                     )?
                 };
                 if format == "firecrawl-json" {
@@ -431,11 +437,21 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                 .map(|p| regex::Regex::new(&p))
                 .transpose()
                 .map_err(|e| anyhow::anyhow!("crawl: bad exclude regex: {e}"))?;
+            let sessions_pool = arg_str(args, "sessions_file")
+                .map(PathBuf::from)
+                .map(|p| {
+                    let pool = load_sessions(&p)?;
+                    Ok::<_, anyhow::Error>(Arc::new(SessionPool::new(pool)))
+                })
+                .transpose()?;
             let opts = CrawlOptions {
                 limit: arg_usize(args, "limit").unwrap_or(20),
                 max_depth: arg_usize(args, "max_depth").unwrap_or(2),
                 concurrency: arg_usize(args, "concurrency").unwrap_or(6),
                 delay_ms: 250,
+                follow: arg_str(args, "follow"),
+                sessions: sessions_pool,
+                track_changes: !arg_bool(args, "no_track_changes"),
                 include,
                 exclude,
                 entire_domain: arg_bool(args, "entire_domain"),

@@ -253,6 +253,64 @@ pub fn firecrawl_envelope(url: &str, markdown: &str) -> serde_json::Value {
     })
 }
 
+/// Stable content hash for change tracking between crawls.
+pub fn content_hash(s: &str) -> u64 {
+    use std::hash::Hash;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut hasher);
+    std::hash::Hasher::finish(&hasher)
+}
+
+/// Email addresses found in a document, deduplicated, order preserved.
+pub fn extract_emails(text: &str) -> Vec<String> {
+    static EMAIL_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}").expect("static regex")
+    });
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for m in EMAIL_RE.find_iter(text) {
+        let v = m.as_str().to_lowercase();
+        if seen.insert(v.clone()) {
+            out.push(v);
+        }
+    }
+    out
+}
+
+const SOCIAL_HOSTS: &[&str] = &[
+    "t.me",
+    "telegram.me",
+    "twitter.com",
+    "x.com/",
+    "instagram.com",
+    "linkedin.com",
+    "github.com",
+    "youtube.com",
+    "vk.com",
+    "facebook.com",
+    "wa.me",
+    "api.whatsapp.com",
+];
+
+/// Links to social/profile pages found in a document (host-matched),
+/// deduplicated, order preserved.
+pub fn extract_social_links(text: &str, base: &url::Url) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for raw in parse_markdown_links(text, base) {
+        let host = url::Url::parse(&raw)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or_default();
+        if SOCIAL_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))) {
+            if seen.insert(raw.clone()) {
+                out.push(raw);
+            }
+        }
+    }
+    out
+}
+
 /// Parse `--dump links` through scope/normalization for the crawler frontier.
 #[allow(dead_code)] // superseded by parse_markdown_links for crawl; kept for tab-dump use
 pub fn frontier_links(dump: &str, base: &url::Url, start: &url::Url, entire_domain: bool) -> Vec<String> {
