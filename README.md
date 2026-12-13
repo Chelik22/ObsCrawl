@@ -6,7 +6,7 @@
 
 **Turn websites into clean Markdown for LLMs, locally, without Chromium.**
 
-*Читать по-русски: [README.ru.md](README.ru.md)*
+<p align="center">🇬🇧 <a href="README.md">English</a> · 🇷🇺 <a href="README.ru.md">Русский</a> · 🇰🇿 <a href="README.kk.md">Қазақша</a></p>
 
 <p align="center"><img src="docs/demo.gif" alt="obscrawl crawl: a site becomes a folder of Markdown files" width="760"></p>
 

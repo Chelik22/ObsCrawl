@@ -8,6 +8,11 @@ Format follows Keep a Changelog; versions follow SemVer.
 
 ## Unreleased
 
+### Added
+
+- Kazakh README (`README.kk.md`) and a flag language bar (English,
+  Russian, Kazakh) above the demo GIF in every README.
+
 ### Fixed
 
 - Windows release `.sha256` files had CRLF line endings, so `sha256sum -c`
