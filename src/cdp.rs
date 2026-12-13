@@ -29,7 +29,8 @@ pub fn spawn_serve(
     engine: &PathBuf,
     port: u16,
     ready_file: &Path,
-    extra_args: &[&str],
+    extra_args: &[String],
+    timezone: Option<&str>,
 ) -> Result<ServeHandle> {
     let _ = std::fs::remove_file(ready_file);
     for attempt in 0..12u16 {
@@ -45,6 +46,10 @@ pub fn spawn_serve(
             .args(extra_args)
             .args(["--port", &candidate.to_string()])
             .arg("--quiet");
+        // Same passthrough as the one-shot commands: effective on Linux.
+        if let Some(tz) = timezone {
+            cmd.env("OBSCURA_TIMEZONE", tz);
+        }
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -55,19 +60,14 @@ pub fn spawn_serve(
         // child dies early (port was taken after all / bind failed inside).
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut ready_seen = false;
-        let mut died = false;
         while Instant::now() < deadline {
             if std::path::Path::new(ready_file).exists() {
                 ready_seen = true;
                 break;
             }
             match child.try_wait() {
-                Ok(Some(status)) => {
+                Ok(Some(_)) => {
                     // The engine exited early: port conflict inside obscura.
-                    let code = status.code().unwrap_or(-1);
-                    let _ = child.wait();
-                    died = true;
-                    let _ = code;
                     break;
                 }
                 Ok(None) => {}
@@ -77,7 +77,6 @@ pub fn spawn_serve(
         }
         if ready_seen {
             let addr = format!("127.0.0.1:{candidate}");
-            let _ = child; // ServeHandle owns the child going forward
             return Ok(ServeHandle { child, addr });
         }
         // Candidate failed: clean up and try the next port.
@@ -95,54 +94,6 @@ impl Drop for ServeHandle {
     }
 }
 
-/// One raw HTTP request over TCP, response body as string (connection is
-/// closed by the server with Connection: close or we read until EOF).
-fn http_raw(method: &str, addr: &str, path: &str) -> Result<String> {
-    let mut stream = TcpStream::connect(addr).with_context(|| format!("connecting to {addr}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
-    );
-    stream.write_all(req.as_bytes())?;
-    let mut response = String::new();
-    stream.read_to_string(&mut response)?;
-    let body = response
-        .split_once("\r\n\r\n")
-        .map(|(_, b)| b.to_string())
-        .unwrap_or(response);
-    Ok(body)
-}
-
-fn ws_url_from_target(target: &Value, addr: &str) -> Option<String> {
-    target
-        .get("webSocketDebuggerUrl")
-        .and_then(Value::as_str)
-        .map(|s| {
-            // The URL host the engine advertises may differ from the addr we
-            // connected to (e.g. it prints 0.0.0.0); pin it to our addr.
-            if let Some(idx) = s.find('/') {
-                let path_part = &s[idx..];
-                format!("ws://{addr}{path_part}")
-            } else {
-                s.to_string()
-            }
-        })
-}
-
-fn find_page_ws(addr: &str) -> Result<Option<String>> {
-    let body = http_raw("GET", addr, "/json/list")?;
-    let targets: Vec<Value> = serde_json::from_str(&body).with_context(|| {
-        format!(
-            "parsing /json/list; raw head: {}",
-            body.chars().take(120).collect::<String>()
-        )
-    })?;
-    Ok(targets
-        .iter()
-        .find(|t| t.get("type").and_then(Value::as_str) == Some("page"))
-        .and_then(|t| ws_url_from_target(t, addr)))
-}
-
 /// Send one JSON-RPC request over the page WebSocket and wait for the
 /// matching response id, skipping events. Returns the `result` object.
 fn ws_rpc<S: Read + Write>(
@@ -158,7 +109,7 @@ fn ws_rpc<S: Read + Write>(
     if let Some(sid) = session {
         message["sessionId"] = json!(sid);
     }
-    ws.write_message(Message::Text(message.to_string()))?;
+    ws.send(Message::Text(message.to_string()))?;
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         if Instant::now() > deadline {
@@ -177,15 +128,13 @@ fn ws_rpc<S: Read + Write>(
                         .unwrap_or(serde_json::Value::Null));
                 }
             }
-            Message::Ping(p) => ws.write_message(Message::Pong(p))?,
+            Message::Ping(p) => ws.send(Message::Pong(p))?,
             Message::Close(_) => bail!("{method}: connection closed by engine"),
             _ => {}
         }
     }
 }
 
-/// PDF of one URL through a fresh engine CDP session.
-/// Returns (pdf bytes, page count if reported). The caller writes the file.
 /// PDF of one URL through a live engine page target (Page.navigate +
 /// Page.printToPDF). Returns (pdf bytes, page count if reported).
 /// The caller writes the file.
@@ -196,15 +145,22 @@ pub fn pdf_via_cdp(
     stealth: bool,
     user_agent: Option<&str>,
     proxy: Option<&str>,
+    timezone: Option<&str>,
 ) -> Result<(Vec<u8>, Option<u64>)> {
     engine::ensure_http_url(url)?;
     let port: u16 = 19000 + (std::process::id() % 500) as u16;
     let ready = std::env::temp_dir().join(format!("obscrawl-cdp-ready-{}", std::process::id()));
-    let mut extra: Vec<&str> = Vec::new();
+    let mut extra: Vec<String> = Vec::new();
     if stealth {
-        extra.push("--stealth");
+        extra.push("--stealth".into());
     }
-    let serve = spawn_serve(engine, port, &ready, &extra)?;
+    if let Some(ua) = user_agent {
+        extra.extend(["--user-agent".into(), ua.to_string()]);
+    }
+    if let Some(proxy) = proxy {
+        extra.extend(["--proxy".into(), proxy.to_string()]);
+    }
+    let serve = spawn_serve(engine, port, &ready, &extra, timezone)?;
 
     let outcome = (|| -> Result<(Vec<u8>, Option<u64>)> {
         let addr = serve.addr.trim().to_string();

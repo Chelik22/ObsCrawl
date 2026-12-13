@@ -6,6 +6,38 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## 0.9.1 — 2026-12-14
+
+Launch-readiness release: fixes, prebuilt binaries, rewritten docs.
+
+### Fixed
+
+- `pdf` silently ignored `--user-agent`, `--proxy` and `--timezone`; they
+  now reach the engine's CDP server.
+- `crawl --track-changes` could not be turned off (a flag that defaulted
+  to true). Replaced by `--no-track-changes`; tracking stays on by default.
+- Removed an unreachable duplicate `pdf` match arm and dead CDP helpers;
+  the build is warning-free again.
+
+### Changed
+
+- Engine discovery no longer probes a hard-coded `D:\bin\obscura` path.
+  New well-known spot: next to the `obscrawl` executable (or an `obscura/`
+  subfolder there), so a release archive with both binaries just works.
+  Order is now `--engine`, `OBSCURA_BIN`, next to obscrawl,
+  `/usr/local/bin` and `/usr/bin` (Unix), then `PATH`.
+- README rewritten: shorter, honest comparison table (crawl4ai, Firecrawl
+  self-hosted, Jina Reader, raw Obscura), complete command table. Details
+  moved to `docs/GUIDE.md`, which also fixes stale statements (Crawl-delay
+  is honored, session pools are shipped, `/health` reports the crate
+  version).
+
+### Added
+
+- `release.yml`: pushing a `v*` tag builds obscrawl for Windows x64, Linux
+  x64 and macOS (arm64 + x64) and attaches archives with SHA-256 sums to a
+  GitHub Release.
+
 ## 0.9.0 — 2026-12-07
 
 `obscrawl pdf`: browser-grade page-to-PDF export through a minimal CDP

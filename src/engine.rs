@@ -17,6 +17,23 @@ pub fn engine_timeout(seconds: u64) -> Duration {
     Duration::from_secs(seconds.saturating_add(10))
 }
 
+/// Install spots checked after `--engine` and `OBSCURA_BIN`: next to the
+/// obscrawl binary itself (release archives ship both side by side, also in
+/// an `obscura/` subfolder), then the usual Unix prefixes.
+fn well_known_paths() -> Vec<PathBuf> {
+    let exe_name = if cfg!(windows) { "obscura.exe" } else { "obscura" };
+    let mut out = Vec::new();
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
+        out.push(dir.join(exe_name));
+        out.push(dir.join("obscura").join(exe_name));
+    }
+    if !cfg!(windows) {
+        out.push(PathBuf::from("/usr/local/bin/obscura"));
+        out.push(PathBuf::from("/usr/bin/obscura"));
+    }
+    out
+}
+
 /// Resolve the `obscura` executable: `--engine` flag, then `OBSCURA_BIN`,
 /// then well-known installs, then PATH.
 pub fn resolve_engine(explicit: Option<&str>) -> Result<PathBuf> {
@@ -34,11 +51,7 @@ pub fn resolve_engine(explicit: Option<&str>) -> Result<PathBuf> {
         }
         bail!("OBSCURA_BIN points to a missing file: {p}");
     }
-    for candidate in [
-        PathBuf::from(r"D:\bin\obscura\obscura.exe"),
-        PathBuf::from("/usr/local/bin/obscura"),
-        PathBuf::from("/usr/bin/obscura"),
-    ] {
+    for candidate in well_known_paths() {
         if candidate.exists() {
             return Ok(candidate);
         }

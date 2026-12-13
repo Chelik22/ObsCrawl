@@ -1,13 +1,16 @@
 [package]
 name = "obscrawl"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2021"
 rust-version = "1.80"
-description = "Firecrawl-style site crawling on the Obscura engine — a unified CLI over a fast Rust headless browser, built for AI agents"
+description = "Turn websites into clean Markdown for LLMs, locally, without Chromium: crawl, map, PDF and an MCP server on the Obscura engine"
 license = "MIT"
 repository = "https://github.com/Chelik22/ObsCrawl"
-keywords = ["crawler", "scraper", "headless", "obscura", "ai-agents"]
-categories = ["command-line-utilities"]
+keywords = ["crawler", "scraper", "markdown", "mcp", "llm"]
+readme = "README.md"
+homepage = "https://github.com/Chelik22/ObsCrawl"
+categories = ["command-line-utilities", "web-programming"]
+include = ["src/**/*.rs", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "CHANGELOG.md"]
 
 [dependencies]
 anyhow = "1"

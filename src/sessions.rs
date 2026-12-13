@@ -9,7 +9,9 @@ use serde::Deserialize;
 
 #[derive(Deserialize, Clone, Debug, Default)]
 pub struct Session {
+    /// Human label for logs; not used for routing.
     #[serde(default)]
+    #[allow(dead_code)]
     pub name: String,
     #[serde(default)]
     pub proxy: Option<String>,
@@ -35,10 +37,6 @@ impl SessionPool {
             pool,
             next: AtomicUsize::new(0),
         }
-    }
-
-    pub fn len(&self) -> usize {
-        self.pool.len()
     }
 
     /// Round-robin: every call gets the next identity in the pool.

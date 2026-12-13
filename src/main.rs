@@ -166,10 +166,10 @@ enum Commands {
         /// CSS selector of the "next page" link, followed with priority
         #[arg(long)]
         follow: Option<String>,
-        /// Skip rewriting pages whose content hash is unchanged from the
-        /// previous crawl into the same --out directory
-        #[arg(long, default_value_t = true)]
-        track_changes: bool,
+        /// Rewrite every page even if its content hash is unchanged from
+        /// the previous crawl into the same --out directory
+        #[arg(long)]
+        no_track_changes: bool,
         /// Crawl without reading robots.txt (you take responsibility)
         #[arg(long)]
         ignore_robots: bool,
@@ -378,7 +378,7 @@ fn main() -> anyhow::Result<()> {
             timezone,
             sessions,
             follow,
-            track_changes,
+            no_track_changes,
             ignore_robots,
         } => {
             let include = include
@@ -418,7 +418,7 @@ fn main() -> anyhow::Result<()> {
                     timezone,
                     sessions,
                     follow,
-                    track_changes,
+                    track_changes: !no_track_changes,
                     wait_secs: wait,
                     out_dir: out,
                 },
@@ -505,8 +505,8 @@ fn main() -> anyhow::Result<()> {
                 stealth,
                 user_agent.as_deref(),
                 proxy.as_deref(),
-            )
-            .map_err(anyhow::Error::msg)?;
+                timezone.as_deref(),
+            )?;
             std::fs::write(&output, &bytes)
                 .with_context(|| format!("writing {}", output.display()))?;
             eprintln!(
@@ -551,33 +551,6 @@ fn main() -> anyhow::Result<()> {
             workers,
             allow_remote,
         }),
-        Commands::Pdf {
-            url,
-            output,
-            timeout,
-            stealth,
-            user_agent,
-            proxy,
-            timezone,
-        } => {
-            let (bytes, pages) = cdp::pdf_via_cdp(
-                &engine,
-                &url,
-                timeout,
-                stealth,
-                user_agent.as_deref(),
-                proxy.as_deref(),
-            )?;
-            std::fs::write(&output, &bytes)
-                .with_context(|| format!("writing {}", output.display()))?;
-            eprintln!(
-                "saved {} ({} bytes{})",
-                output.display(),
-                bytes.len(),
-                pages.map(|p| format!(", {p} pages")).unwrap_or_default()
-            );
-            Ok(())
-        }
         Commands::Doctor => {
             println!("engine: {}", engine.display());
             println!("version: {}", engine::engine_version(&engine));

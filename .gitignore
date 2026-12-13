@@ -3,3 +3,5 @@
 /HANDOFF.md
 /bench/out/
 *.log
+/.omc/
+/launch/

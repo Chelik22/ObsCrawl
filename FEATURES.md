@@ -4,7 +4,7 @@
 
 An honest inventory: what the Firecrawl family actually has, what ObsCrawl
 has today, and what we plan to take. Compared against **Firecrawl Local
-0.1.1** (installed on this machine, `--help` read on 2026-12-07),
+0.1.1** (`--help` read on 2026-12-07),
 **self-hosted Firecrawl** (the Docker stack), and **Firecrawl Cloud**
 (feature tables from the official docs and the Local README).
 
@@ -76,7 +76,7 @@ features, all listed at the bottom with a verdict each.
 | License | AGPL-3.0 | MIT | ours: embeddable anywhere |
 | llms.txt generation | ☁️ cloud | ❌ | maybe later, low priority |
 
-## Remaining gaps after 0.2.0
+## Remaining gaps (audit started at 0.2.0, struck items are closed)
 
 1. ~~**Main-content extraction**~~ — closed by `fetch --main-content`
    (0.5.1): probe eval + `--selector`, no HTML parser needed. The
@@ -105,10 +105,9 @@ logic per host, no sitemap reading, no Markdown cleanup, no per-page files
 with an index, no politeness pacing. That orchestration layer is exactly
 what ObsCrawl adds — the "autopilot" over the engine's "motor".
 
-**vs firecrawl-local:** it is a great AGPL tool and is already in use on
-this machine (it backs the harness's scrape plugin). ObsCrawl does not
-replace it locally.
+**vs firecrawl-local:** it is a great AGPL tool; ObsCrawl is not trying
+to replace it.
 ObsCrawl's distinct niche: original **MIT** code (AGPL cannot be reused
 here), **Obscura-native** (no Chrome process, ever), **zero cloud** (no
 accounts, no keyless cloud fallbacks, nothing leaves the machine), and a
-~2 MB single binary.
+~3 MB CLI on top of the engine.
