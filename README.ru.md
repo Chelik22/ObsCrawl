@@ -8,6 +8,8 @@
 
 *English version: [README.md](README.md)*
 
+<p align="center"><img src="docs/demo.gif" alt="obscrawl crawl: сайт превращается в папку Markdown-файлов" width="760"></p>
+
 ObsCrawl — CLI для обхода сайтов и MCP-сервер на базе
 [Obscura](https://github.com/h4ckf0r0day/obscura), headless-браузера на
 Rust со встроенным V8. Obscura рендерит JavaScript, а ObsCrawl добавляет
@@ -24,18 +26,25 @@ obscrawl crawl https://docs.example.com --limit 200 --out docs-md
   Chrome берут 550+ МБ. 10–20 воркеров помещаются на маленький VPS.
 - **Локальный.** Без аккаунта, ключей и облака. Лицензия MIT.
 - **Готов для агентов.** `obscrawl mcp` подключается к Claude Code,
-  Cursor и любому MCP-клиенту; `obscrawl serve` даёт те же инструменты по
-  HTTP.
+  Cursor и любому MCP-клиенту; `obscrawl serve` даёт те же инструменты
+  через собственный HTTP API.
+- **Совместимый с Firecrawl вывод.** `--format firecrawl-json` отдаёт
+  ответ в формате Firecrawl v1 (`success`, `data.markdown`,
+  `data.metadata`), поэтому код, который уже разбирает ответы Firecrawl,
+  читает вывод ObsCrawl без изменений. По умолчанию — обычный Markdown.
 
 ## Установка
 
-Нужны два бинарника: `obscrawl` (~3 МБ) и движок Obscura (~80 МБ,
-скачивается отдельно).
+**Проще всего: один архив, готовый к запуску.** Скачайте архив
+`-with-engine` для своей системы из
+[Releases](https://github.com/Chelik22/ObsCrawl/releases/latest)
+(Windows, Linux, macOS). Внутри `obscrawl` (~3 МБ) и движок Obscura
+(~80 МБ). Распакуйте и запустите `obscrawl doctor`.
 
-1. **obscrawl** — один из вариантов:
-   - скачать готовый архив из
-     [Releases](https://github.com/Chelik22/ObsCrawl/releases) и распаковать;
-   - `cargo install obscrawl` (Rust 1.80+).
+**Или соберите сами:**
+
+1. `cargo install obscrawl` (Rust 1.80+) или клонируйте репо и выполните
+   `cargo install --path .`
 2. **Движок Obscura** — архив `-stealth` для вашей ОС из
    [релизов Obscura](https://github.com/h4ckf0r0day/obscura/releases)
    (v0.2.8+). Один архив покрывает и обычный, и stealth-режим.
@@ -95,6 +104,8 @@ obscrawl act https://example.com \
 
 Windows 11, живые сайты, 07.12.2026. `obscrawl` (Obscura 0.2.8) против
 `firecrawl-local` 0.1.1 с Chrome. Пик ОЗУ всего дерева процессов.
+
+![Пик ОЗУ и время: ObsCrawl против firecrawl-local + Chrome](docs/benchmarks.png)
 
 | Задача | ObsCrawl | firecrawl-local + Chrome |
 |---|---|---|

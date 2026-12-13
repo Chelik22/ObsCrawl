@@ -7,7 +7,8 @@ should follow them in order and not skip verification.*
 
 You are installing the **ObsCrawl** agent skill: it teaches you to use the
 `obscrawl` CLI to turn websites into Markdown, crawl sites, take
-screenshots, run in-page actions, and emit Firecrawl-shaped JSON. The
+screenshots, run in-page actions, and emit Firecrawl-v1-compatible JSON
+(`--format firecrawl-json`). The
 skill follows the open Agent Skills standard (a folder with `SKILL.md`).
 
 Your goal, in one line: make `obscrawl` runnable on this machine and make
@@ -42,17 +43,52 @@ Pick the first option that works:
 
 ## Step 2. Get the binary
 
-Check `obscrawl --version`. If missing:
+Check `obscrawl --version` and `obscrawl doctor`. If either fails, pick
+the FIRST option that fits; options A and B need no compiler.
 
-1. Check the Obscura engine too (`obscrawl doctor` names it once ObsCrawl
-   exists). The engine must be obscura v0.2.8 or newer.
-2. Install ObsCrawl from this repo (Rust 1.80+):
-   ```bash
-   cargo install --path .
-   ```
-   or grab a release binary if the repo publishes them.
-3. If Obscura itself is missing, tell the user to install it from the
-   Obscura releases page; do not try to substitute another browser.
+**A. Prebuilt bundle, CLI + engine (recommended).** One archive, nothing
+else to install. Detect OS and CPU, then download the matching
+`-with-engine` asset from the latest release
+(https://github.com/Chelik22/ObsCrawl/releases/latest):
+
+| OS / CPU | Asset name pattern |
+|---|---|
+| Windows x64 | `obscrawl-<tag>-x86_64-pc-windows-msvc-with-engine.zip` |
+| Linux x64 | `obscrawl-<tag>-x86_64-unknown-linux-gnu-with-engine.tar.gz` |
+| macOS arm64 | `obscrawl-<tag>-aarch64-apple-darwin-with-engine.tar.gz` |
+| macOS x64 | `obscrawl-<tag>-x86_64-apple-darwin-with-engine.tar.gz` |
+
+With the GitHub CLI:
+```bash
+gh release download -R Chelik22/ObsCrawl -p "*x86_64-unknown-linux-gnu-with-engine.tar.gz"
+tar xzf obscrawl-*-with-engine.tar.gz      # Windows: Expand-Archive <file>.zip
+```
+Without it, take the asset URL from the release page and fetch it with
+`curl -L -o <file> <url>`. Verify against the `.sha256` file next to the
+asset. Unpack into a stable folder (for example `~/.local/share/obscrawl`
+or `%LOCALAPPDATA%\obscrawl`), keep all files together (obscrawl finds the
+engine in its own folder), and add that folder to the user's PATH or call
+the binary by full path. On macOS, if Gatekeeper blocks the binaries:
+`xattr -d com.apple.quarantine obscrawl obscura obscura-worker`.
+
+**B. Prebuilt CLI only.** Same release, asset without `-with-engine`.
+Use this when the Obscura engine is already installed (v0.2.8 or newer).
+obscrawl finds it via `--engine <path>`, the `OBSCURA_BIN` environment
+variable, its own folder, `/usr/local/bin` or `/usr/bin`, then `PATH`.
+
+**C. Build from source** (Rust 1.80+, when the user wants to compile):
+```bash
+cargo install obscrawl                  # from crates.io
+# or from a clone:
+git clone https://github.com/Chelik22/ObsCrawl && cd ObsCrawl
+cargo install --path .
+```
+Then install the engine separately: the `-stealth` archive for the OS from
+https://github.com/h4ckf0r0day/obscura/releases, placed next to obscrawl,
+on PATH, or referenced by `OBSCURA_BIN`.
+
+Never substitute another browser (Chrome, Playwright) for the engine. If
+no option works, stop and tell the user which step failed.
 
 ## Step 3. Verify (do not skip)
 
@@ -60,7 +96,7 @@ Run and confirm all of these:
 
 ```bash
 obscrawl doctor                       # engine path + version printed
-obscrawl --version                    # prints obscrawl 0.2.3 or newer
+obscrawl --version                    # prints obscrawl 0.9.1 or newer
 obscrawl fetch https://example.com --format firecrawl-json
 ```
 

@@ -1,0 +1,31 @@
+ObsCrawl - ready-to-run bundle
+==============================
+
+This folder holds everything you need:
+  obscrawl(.exe)          the ObsCrawl CLI
+  obscura(.exe)           the Obscura browser engine (found automatically,
+  obscura-worker(.exe)    because it sits next to obscrawl)
+  LICENSE                 ObsCrawl license (MIT)
+  LICENSE-OBSCURA         Obscura engine license (Apache-2.0)
+
+Open a terminal in this folder and try:
+
+  Windows:  .\obscrawl.exe doctor
+            .\obscrawl.exe fetch https://quotes.toscrape.com/js/
+            .\obscrawl.exe crawl https://quotes.toscrape.com --limit 20 --out quotes
+
+  Linux / macOS:
+            ./obscrawl doctor
+            ./obscrawl fetch https://quotes.toscrape.com/js/
+            ./obscrawl crawl https://quotes.toscrape.com --limit 20 --out quotes
+
+To use it from anywhere, add this folder to your PATH (keep the files
+together: obscrawl looks for obscura in the same folder).
+
+macOS: if Gatekeeper blocks the binaries, run once in this folder:
+  xattr -d com.apple.quarantine obscrawl obscura obscura-worker
+
+MCP (Claude Code, Cursor, ...): point your client at this folder's binary:
+  { "mcpServers": { "obscrawl": { "command": "/full/path/to/obscrawl", "args": ["mcp"] } } }
+
+Docs: https://github.com/Chelik22/ObsCrawl

@@ -1,8 +1,12 @@
 name: Release
 
 # Push a tag like v0.9.1 and this builds obscrawl for Windows, Linux and
-# macOS, then attaches the archives (plus SHA-256 sums) to a GitHub Release.
-# The Obscura engine is NOT bundled: users grab it from Obscura's releases.
+# macOS, then attaches two archives per platform to a GitHub Release:
+#   obscrawl-<tag>-<target>                CLI only (bring your own engine)
+#   obscrawl-<tag>-<target>-with-engine    CLI + Obscura engine, ready to run
+# obscrawl looks for the engine next to its own executable, so the bundle
+# works right after unpacking. Obscura is Apache-2.0; its LICENSE ships
+# inside the bundle as LICENSE-OBSCURA.
 
 on:
   push:
@@ -11,6 +15,11 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # Engine version bundled into the -with-engine archives (tested with
+  # obscrawl before bumping).
+  OBSCURA_VERSION: v0.2.9
 
 jobs:
   build:
@@ -21,16 +30,22 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             ext: zip
+            engine: obscura-x86_64-windows-stealth.zip
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: tar.gz
+            engine: obscura-x86_64-linux-stealth.tar.gz
           - os: macos-latest
             target: aarch64-apple-darwin
             ext: tar.gz
+            engine: obscura-aarch64-macos-stealth.tar.gz
           - os: macos-latest
             target: x86_64-apple-darwin
             ext: tar.gz
+            engine: obscura-x86_64-macos-stealth.tar.gz
     runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -39,25 +54,66 @@ jobs:
       - run: cargo test
       - run: cargo build --release --target ${{ matrix.target }}
 
+      - name: Fetch engine
+        shell: bash
+        run: |
+          mkdir engine
+          gh release download "$OBSCURA_VERSION" -R h4ckf0r0day/obscura \
+            -p "${{ matrix.engine }}" -D engine-dl
+          case "${{ matrix.engine }}" in
+            *.zip) 7z x -y -oengine "engine-dl/${{ matrix.engine }}" > /dev/null ;;
+            *)     tar xzf "engine-dl/${{ matrix.engine }}" -C engine ;;
+          esac
+          curl -sSfL "https://raw.githubusercontent.com/h4ckf0r0day/obscura/${OBSCURA_VERSION}/LICENSE" \
+            -o engine/LICENSE-OBSCURA
+          ls -la engine
+
       - name: Package (Windows)
         if: matrix.ext == 'zip'
         shell: pwsh
         run: |
-          $name = "obscrawl-${{ github.ref_name }}-${{ matrix.target }}"
+          $tag = "${{ github.ref_name }}"
+          $name = "obscrawl-$tag-${{ matrix.target }}"
+          $exe = "target/${{ matrix.target }}/release/obscrawl.exe"
+
           New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/${{ matrix.target }}/release/obscrawl.exe, README.md, LICENSE, CHANGELOG.md $name
+          Copy-Item $exe, README.md, LICENSE, CHANGELOG.md $name
           Compress-Archive -Path $name -DestinationPath "$name.zip"
-          (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
+
+          $full = "$name-with-engine"
+          New-Item -ItemType Directory $full | Out-Null
+          Copy-Item $exe, README.md, LICENSE, CHANGELOG.md, packaging/QUICKSTART.txt $full
+          Copy-Item engine/* $full
+          & "$full/obscrawl.exe" doctor
+          Compress-Archive -Path $full -DestinationPath "$full.zip"
+
+          foreach ($f in @("$name.zip", "$full.zip")) {
+            (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() + "  $f" | Out-File -Encoding ascii "$f.sha256"
+          }
 
       - name: Package (Unix)
         if: matrix.ext == 'tar.gz'
         shell: bash
         run: |
           name="obscrawl-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          exe="target/${{ matrix.target }}/release/obscrawl"
+
           mkdir "$name"
-          cp target/${{ matrix.target }}/release/obscrawl README.md LICENSE CHANGELOG.md "$name/"
+          cp "$exe" README.md LICENSE CHANGELOG.md "$name/"
           tar czf "$name.tar.gz" "$name"
-          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+
+          full="$name-with-engine"
+          mkdir "$full"
+          cp "$exe" README.md LICENSE CHANGELOG.md packaging/QUICKSTART.txt "$full/"
+          cp engine/* "$full/"
+          chmod +x "$full"/obscrawl "$full"/obscura*
+          # Cross-built x86_64 mac binaries run under Rosetta on the arm runner.
+          "$full/obscrawl" doctor || true
+          tar czf "$full.tar.gz" "$full"
+
+          for f in "$name.tar.gz" "$full.tar.gz"; do
+            shasum -a 256 "$f" > "$f.sha256"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -78,6 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -e "s/{{TAG}}/$GITHUB_REF_NAME/g" -e "s/{{OBSCURA}}/$OBSCURA_VERSION/g" \
+            packaging/release-notes.md > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "ObsCrawl $GITHUB_REF_NAME" \
-            --notes "Prebuilt obscrawl binaries. You also need the Obscura engine: https://github.com/h4ckf0r0day/obscura/releases (put it next to obscrawl, on PATH, or set OBSCURA_BIN). Changes: see CHANGELOG.md."
+            --title "ObsCrawl $GITHUB_REF_NAME" --notes-file notes.md

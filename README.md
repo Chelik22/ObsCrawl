@@ -8,9 +8,7 @@
 
 *Читать по-русски: [README.ru.md](README.ru.md)*
 
-<!-- DEMO: record docs/demo.gif (crawl -> folder of .md files) and uncomment:
-<p align="center"><img src="docs/demo.gif" alt="obscrawl crawl demo" width="720"></p>
--->
+<p align="center"><img src="docs/demo.gif" alt="obscrawl crawl: a site becomes a folder of Markdown files" width="760"></p>
 
 ObsCrawl is a crawling CLI and MCP server built on
 [Obscura](https://github.com/h4ckf0r0day/obscura), a headless browser
@@ -28,18 +26,25 @@ obscrawl crawl https://docs.example.com --limit 200 --out docs-md
   use 550+ MB. Run 10–20 workers on a small VPS.
 - **Local.** No account, no API key, no cloud. MIT license.
 - **Agent-ready.** `obscrawl mcp` plugs into Claude Code, Cursor and any
-  MCP client; `obscrawl serve` gives the same tools over HTTP.
+  MCP client; `obscrawl serve` gives the same tools over its own HTTP API.
+- **Firecrawl-compatible output.** `--format firecrawl-json` returns the
+  Firecrawl v1 response shape (`success`, `data.markdown`,
+  `data.metadata`), so code that already parses Firecrawl results can read
+  ObsCrawl output unchanged. Plain Markdown is the default.
 
 ## Install
 
-You need two binaries: `obscrawl` (~3 MB) and the Obscura engine
-(~80 MB, downloaded separately).
+**Easiest: one archive, ready to run.** Download the `-with-engine`
+archive for your system from
+[Releases](https://github.com/Chelik22/ObsCrawl/releases/latest)
+(Windows, Linux, macOS). It contains `obscrawl` (~3 MB) and the Obscura
+engine (~80 MB). Unpack and run `obscrawl doctor`.
 
-1. **obscrawl** — either:
-   - download a prebuilt archive from
-     [Releases](https://github.com/Chelik22/ObsCrawl/releases) and unpack it, or
-   - `cargo install obscrawl` (Rust 1.80+).
-2. **Obscura engine** — download the `-stealth` archive for your OS from
+**Or build it yourself:**
+
+1. `cargo install obscrawl` (Rust 1.80+), or clone this repo and run
+   `cargo install --path .`
+2. Download the Obscura engine: the `-stealth` archive for your OS from
    [Obscura releases](https://github.com/h4ckf0r0day/obscura/releases)
    (v0.2.8+). One archive covers both normal and stealth mode.
 3. Put `obscura` next to `obscrawl`, or on your `PATH`, or set
@@ -98,6 +103,8 @@ a hand-off doc for agents that install tools themselves:
 
 Windows 11, live sites, 2026-12-07. `obscrawl` (Obscura 0.2.8) vs
 `firecrawl-local` 0.1.1 driving Chrome. Peak RAM of the whole process tree.
+
+![Peak RAM and wall time: ObsCrawl vs firecrawl-local + Chrome](docs/benchmarks.png)
 
 | Task | ObsCrawl | firecrawl-local + Chrome |
 |---|---|---|

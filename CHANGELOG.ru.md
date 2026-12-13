@@ -35,7 +35,11 @@ Changelog; версии — SemVer.
 
 - `release.yml`: пуш тега `v*` собирает obscrawl под Windows x64, Linux
   x64 и macOS (arm64 + x64) и прикладывает архивы с SHA-256 к GitHub
-  Release.
+  Release. Для каждой платформы два архива: только CLI и готовый к запуску
+  `-with-engine` (obscrawl + неизменённый движок Obscura v0.2.9 + его
+  лицензия Apache-2.0 + QUICKSTART.txt).
+- `INSTALL-FOR-AI-AGENTS.md`: три способа установки (бандл, только CLI,
+  сборка из исходников).
 
 ## 0.9.0 — 07.12.2026
 

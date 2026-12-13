@@ -36,7 +36,13 @@ Launch-readiness release: fixes, prebuilt binaries, rewritten docs.
 
 - `release.yml`: pushing a `v*` tag builds obscrawl for Windows x64, Linux
   x64 and macOS (arm64 + x64) and attaches archives with SHA-256 sums to a
-  GitHub Release.
+  GitHub Release. Each platform gets a CLI-only archive and a ready-to-run
+  `-with-engine` bundle (obscrawl + unmodified Obscura engine v0.2.9 +
+  its Apache-2.0 license + QUICKSTART.txt).
+- README: demo GIF (`docs/demo.gif`, rendered from a real captured crawl
+  run) and a benchmark chart (`docs/benchmarks.png`).
+- `INSTALL-FOR-AI-AGENTS.md`: three install paths (bundle, CLI only,
+  build from source).
 
 ## 0.9.0 — 2026-12-07
 
