@@ -6,6 +6,13 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## Unreleased
+
+### Fixed
+
+- Windows release `.sha256` files had CRLF line endings, so `sha256sum -c`
+  on Linux/macOS could not read them. They are now written with LF.
+
 ## 0.9.1 — 2026-12-14
 
 Launch-readiness release: fixes, prebuilt binaries, rewritten docs.

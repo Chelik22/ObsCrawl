@@ -88,7 +88,8 @@ jobs:
           Compress-Archive -Path $full -DestinationPath "$full.zip"
 
           foreach ($f in @("$name.zip", "$full.zip")) {
-            (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() + "  $f" | Out-File -Encoding ascii "$f.sha256"
+            # LF line ending so `sha256sum -c` works on Linux/macOS too.
+            [IO.File]::WriteAllText("$PWD/$f.sha256", (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() + "  $f`n")
           }
 
       - name: Package (Unix)
