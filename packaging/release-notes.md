@@ -1,15 +1,18 @@
 ## Download
 
-**Easiest: grab the `-with-engine` archive for your system.** It contains
-`obscrawl` plus the Obscura engine ({{OBSCURA}}). Unpack and run, nothing
-else to install.
+Pick the one file for your system. Each archive holds `obscrawl` and the
+Obscura engine ({{OBSCURA}}): unpack and run, nothing else to install.
 
-| System | Ready to run (CLI + engine) | CLI only |
-|---|---|---|
-| Windows x64 | `obscrawl-{{TAG}}-x86_64-pc-windows-msvc-with-engine.zip` | `obscrawl-{{TAG}}-x86_64-pc-windows-msvc.zip` |
-| Linux x64 | `obscrawl-{{TAG}}-x86_64-unknown-linux-gnu-with-engine.tar.gz` | `obscrawl-{{TAG}}-x86_64-unknown-linux-gnu.tar.gz` |
-| macOS Apple Silicon | `obscrawl-{{TAG}}-aarch64-apple-darwin-with-engine.tar.gz` | `obscrawl-{{TAG}}-aarch64-apple-darwin.tar.gz` |
-| macOS Intel | `obscrawl-{{TAG}}-x86_64-apple-darwin-with-engine.tar.gz` | `obscrawl-{{TAG}}-x86_64-apple-darwin.tar.gz` |
+| Your system | File |
+|---|---|
+| Windows | `obscrawl-windows-x64.zip` |
+| macOS with an Apple chip (M1, M2, M3, M4) | `obscrawl-macos-apple-silicon.tar.gz` |
+| macOS with an Intel chip | `obscrawl-macos-intel.tar.gz` |
+| Linux (most PCs and servers) | `obscrawl-linux-x64.tar.gz` |
+| Linux on ARM (Raspberry Pi 4/5, ARM servers) | `obscrawl-linux-arm64.tar.gz` |
+
+Not sure which Mac you have? Apple menu → About This Mac: "Chip" means
+Apple, "Processor ... Intel" means Intel.
 
 ```bash
 obscrawl doctor                                   # engine found?
@@ -17,12 +20,10 @@ obscrawl fetch https://quotes.toscrape.com/js/    # one page -> Markdown
 obscrawl crawl https://quotes.toscrape.com --limit 20 --out quotes
 ```
 
-CLI-only archives need the engine from
-[Obscura releases](https://github.com/h4ckf0r0day/obscura/releases)
-(next to obscrawl, on `PATH`, or via `OBSCURA_BIN`). Rust users can also
-`cargo install obscrawl`.
+Only want the CLI (you already have the engine)? `cargo install obscrawl`.
 
-Each archive has a `.sha256` file next to it. The bundled engine is
-Obscura (Apache-2.0), unmodified; its license ships as `LICENSE-OBSCURA`.
+`SHA256SUMS` lists checksums for every file (`sha256sum -c SHA256SUMS
+--ignore-missing`). The bundled engine is Obscura (Apache-2.0), unmodified;
+its license ships as `LICENSE-OBSCURA`.
 
 Changes in this version: see [CHANGELOG.md](https://github.com/Chelik22/ObsCrawl/blob/main/CHANGELOG.md).

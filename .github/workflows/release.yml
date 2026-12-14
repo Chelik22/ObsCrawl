@@ -1,12 +1,19 @@
 name: Release
 
-# Push a tag like v0.9.1 and this builds obscrawl for Windows, Linux and
-# macOS, then attaches two archives per platform to a GitHub Release:
-#   obscrawl-<tag>-<target>                CLI only (bring your own engine)
-#   obscrawl-<tag>-<target>-with-engine    CLI + Obscura engine, ready to run
-# obscrawl looks for the engine next to its own executable, so the bundle
-# works right after unpacking. Obscura is Apache-2.0; its LICENSE ships
-# inside the bundle as LICENSE-OBSCURA.
+# Push a tag like v0.9.2 and this builds obscrawl for Windows, Linux and
+# macOS, then attaches one ready-to-run archive per platform to a GitHub
+# Release, plus a single SHA256SUMS file:
+#   obscrawl-windows-x64.zip
+#   obscrawl-linux-x64.tar.gz
+#   obscrawl-linux-arm64.tar.gz
+#   obscrawl-macos-apple-silicon.tar.gz
+#   obscrawl-macos-intel.tar.gz
+# Each archive holds the CLI plus the Obscura engine; obscrawl looks for
+# the engine next to its own executable, so it works right after
+# unpacking. Names carry no version, so
+# releases/latest/download/<name> is a stable link. CLI-only installs go
+# through `cargo install obscrawl`. Obscura is Apache-2.0; its LICENSE
+# ships inside the archive as LICENSE-OBSCURA.
 
 on:
   push:
@@ -17,8 +24,8 @@ permissions:
   contents: write
 
 env:
-  # Engine version bundled into the -with-engine archives (tested with
-  # obscrawl before bumping).
+  # Engine version bundled into the archives (tested with obscrawl before
+  # bumping).
   OBSCURA_VERSION: v0.2.9
 
 jobs:
@@ -29,18 +36,27 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            name: obscrawl-windows-x64
             ext: zip
             engine: obscura-x86_64-windows-stealth.zip
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            name: obscrawl-linux-x64
             ext: tar.gz
             engine: obscura-x86_64-linux-stealth.tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            name: obscrawl-linux-arm64
+            ext: tar.gz
+            engine: obscura-aarch64-linux-stealth.tar.gz
           - os: macos-latest
             target: aarch64-apple-darwin
+            name: obscrawl-macos-apple-silicon
             ext: tar.gz
             engine: obscura-aarch64-macos-stealth.tar.gz
           - os: macos-latest
             target: x86_64-apple-darwin
+            name: obscrawl-macos-intel
             ext: tar.gz
             engine: obscura-x86_64-macos-stealth.tar.gz
     runs-on: ${{ matrix.os }}
@@ -72,54 +88,36 @@ jobs:
         if: matrix.ext == 'zip'
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $name = "obscrawl-$tag-${{ matrix.target }}"
-          $exe = "target/${{ matrix.target }}/release/obscrawl.exe"
-
+          $name = "${{ matrix.name }}"
           New-Item -ItemType Directory $name | Out-Null
-          Copy-Item $exe, README.md, LICENSE, CHANGELOG.md $name
+          Copy-Item "target/${{ matrix.target }}/release/obscrawl.exe", README.md, LICENSE, CHANGELOG.md, packaging/QUICKSTART.txt $name
+          Copy-Item engine/* $name
+          & "$name/obscrawl.exe" doctor
           Compress-Archive -Path $name -DestinationPath "$name.zip"
-
-          $full = "$name-with-engine"
-          New-Item -ItemType Directory $full | Out-Null
-          Copy-Item $exe, README.md, LICENSE, CHANGELOG.md, packaging/QUICKSTART.txt $full
-          Copy-Item engine/* $full
-          & "$full/obscrawl.exe" doctor
-          Compress-Archive -Path $full -DestinationPath "$full.zip"
-
-          foreach ($f in @("$name.zip", "$full.zip")) {
-            # LF line ending so `sha256sum -c` works on Linux/macOS too.
-            [IO.File]::WriteAllText("$PWD/$f.sha256", (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() + "  $f`n")
-          }
 
       - name: Package (Unix)
         if: matrix.ext == 'tar.gz'
         shell: bash
         run: |
-          name="obscrawl-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          exe="target/${{ matrix.target }}/release/obscrawl"
-
+          name="${{ matrix.name }}"
           mkdir "$name"
-          cp "$exe" README.md LICENSE CHANGELOG.md "$name/"
+          cp "target/${{ matrix.target }}/release/obscrawl" README.md LICENSE CHANGELOG.md packaging/QUICKSTART.txt "$name/"
+          cp engine/* "$name/"
+          chmod +x "$name"/obscrawl "$name"/obscura*
+          # The engine must be found next to obscrawl. Only the x86_64 mac
+          # build is cross-compiled (it runs under Rosetta at best), so only
+          # there a failed check is tolerated.
+          if [ "${{ matrix.target }}" = "x86_64-apple-darwin" ]; then
+            "$name/obscrawl" doctor || true
+          else
+            "$name/obscrawl" doctor
+          fi
           tar czf "$name.tar.gz" "$name"
-
-          full="$name-with-engine"
-          mkdir "$full"
-          cp "$exe" README.md LICENSE CHANGELOG.md packaging/QUICKSTART.txt "$full/"
-          cp engine/* "$full/"
-          chmod +x "$full"/obscrawl "$full"/obscura*
-          # Cross-built x86_64 mac binaries run under Rosetta on the arm runner.
-          "$full/obscrawl" doctor || true
-          tar czf "$full.tar.gz" "$full"
-
-          for f in "$name.tar.gz" "$full.tar.gz"; do
-            shasum -a 256 "$f" > "$f.sha256"
-          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
-          path: obscrawl-*.${{ matrix.ext }}*
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}.${{ matrix.ext }}
 
   release:
     needs: build
@@ -131,6 +129,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

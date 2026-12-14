@@ -35,11 +35,17 @@ obscrawl crawl https://docs.example.com --limit 200 --out docs-md
 
 ## Установка
 
-**Проще всего: один архив, готовый к запуску.** Скачайте архив
-`-with-engine` для своей системы из
-[Releases](https://github.com/Chelik22/ObsCrawl/releases/latest)
-(Windows, Linux, macOS). Внутри `obscrawl` (~3 МБ) и движок Obscura
-(~80 МБ). Распакуйте и запустите `obscrawl doctor`.
+**Проще всего: один архив, готовый к запуску.** Внутри `obscrawl` (~3 МБ)
+и движок Obscura (~80 МБ). Скачайте архив для своей системы, распакуйте,
+запустите `obscrawl doctor`.
+
+| Система | Скачать |
+|---|---|
+| Windows | [obscrawl-windows-x64.zip](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-windows-x64.zip) |
+| macOS на чипе Apple (M1–M4) | [obscrawl-macos-apple-silicon.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-apple-silicon.tar.gz) |
+| macOS на Intel | [obscrawl-macos-intel.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-intel.tar.gz) |
+| Linux | [obscrawl-linux-x64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-x64.tar.gz) |
+| Linux на ARM (Raspberry Pi, ARM-серверы) | [obscrawl-linux-arm64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-arm64.tar.gz) |
 
 **Или соберите сами:**
 

@@ -37,12 +37,17 @@ obscrawl crawl https://docs.example.com --limit 200 --out docs-md
 
 ## Орнату
 
-**Ең оңай жолы: іске қосуға дайын бір архив.** Өз жүйеңізге арналған
-`-with-engine` архивін
-[Releases](https://github.com/Chelik22/ObsCrawl/releases/latest) бетінен
-жүктеп алыңыз (Windows, Linux, macOS). Ішінде `obscrawl` (~3 МБ) және
-Obscura қозғалтқышы (~80 МБ) бар. Архивті ашып, `obscrawl doctor`
-командасын іске қосыңыз.
+**Ең оңай жолы: іске қосуға дайын бір архив.** Ішінде `obscrawl` (~3 МБ)
+және Obscura қозғалтқышы (~80 МБ) бар. Өз жүйеңізге арналған архивті
+жүктеп алып, ашыңыз да, `obscrawl doctor` командасын іске қосыңыз.
+
+| Жүйе | Жүктеу |
+|---|---|
+| Windows | [obscrawl-windows-x64.zip](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-windows-x64.zip) |
+| macOS, Apple чипі (M1–M4) | [obscrawl-macos-apple-silicon.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-apple-silicon.tar.gz) |
+| macOS, Intel | [obscrawl-macos-intel.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-intel.tar.gz) |
+| Linux | [obscrawl-linux-x64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-x64.tar.gz) |
+| ARM-дағы Linux (Raspberry Pi, ARM серверлері) | [obscrawl-linux-arm64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-arm64.tar.gz) |
 
 **Немесе өзіңіз жинаңыз:**
 

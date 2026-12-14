@@ -34,11 +34,17 @@ obscrawl crawl https://docs.example.com --limit 200 --out docs-md
 
 ## Install
 
-**Easiest: one archive, ready to run.** Download the `-with-engine`
-archive for your system from
-[Releases](https://github.com/Chelik22/ObsCrawl/releases/latest)
-(Windows, Linux, macOS). It contains `obscrawl` (~3 MB) and the Obscura
-engine (~80 MB). Unpack and run `obscrawl doctor`.
+**Easiest: one archive, ready to run.** Each holds `obscrawl` (~3 MB) and
+the Obscura engine (~80 MB). Download the one for your system, unpack,
+run `obscrawl doctor`.
+
+| System | Download |
+|---|---|
+| Windows | [obscrawl-windows-x64.zip](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-windows-x64.zip) |
+| macOS, Apple chip (M1–M4) | [obscrawl-macos-apple-silicon.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-apple-silicon.tar.gz) |
+| macOS, Intel | [obscrawl-macos-intel.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-macos-intel.tar.gz) |
+| Linux | [obscrawl-linux-x64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-x64.tar.gz) |
+| Linux on ARM (Raspberry Pi, ARM servers) | [obscrawl-linux-arm64.tar.gz](https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-arm64.tar.gz) |
 
 **Or build it yourself:**
 

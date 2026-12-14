@@ -12,9 +12,32 @@ Format follows Keep a Changelog; versions follow SemVer.
 
 - Kazakh README (`README.kk.md`) and a flag language bar (English,
   Russian, Kazakh) above the demo GIF in every README.
+- Linux on ARM (`aarch64-unknown-linux-gnu`) release archive, built on a
+  native ARM runner with the matching Obscura engine.
+- MCP tools `pdf`, `llms` and `pack` (the CLI already had them).
+
+### Changed
+
+- Release assets simplified: one ready-to-run archive per platform with a
+  plain name and no version (`obscrawl-windows-x64.zip`,
+  `obscrawl-linux-x64.tar.gz`, `obscrawl-linux-arm64.tar.gz`,
+  `obscrawl-macos-apple-silicon.tar.gz`, `obscrawl-macos-intel.tar.gz`),
+  so `releases/latest/download/<name>` is a stable link. CLI-only archives
+  are gone (use `cargo install obscrawl`), and the per-file `.sha256`
+  files are replaced by one `SHA256SUMS`. READMEs link each archive
+  directly. The packaging step now fails the release when `obscrawl
+  doctor` cannot find the bundled engine.
+- Escalation ladder: a short page with no wall markers gets one retry with
+  the adaptive settle and is then returned as is; stealth runs only when a
+  block page is actually seen.
 
 ### Fixed
 
+- Re-crawl into the same folder: a changed page was written to a new
+  `page-2.md` while `index.json` still named the stale `page.md`, and a
+  name collision inside one crawl made the index point at the wrong file.
+  `index.json` now records the file each page is really in, and a changed
+  page is rewritten in place.
 - Windows release `.sha256` files had CRLF line endings, so `sha256sum -c`
   on Linux/macOS could not read them. They are now written with LF.
 

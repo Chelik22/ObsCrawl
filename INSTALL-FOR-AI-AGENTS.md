@@ -44,37 +44,37 @@ Pick the first option that works:
 ## Step 2. Get the binary
 
 Check `obscrawl --version` and `obscrawl doctor`. If either fails, pick
-the FIRST option that fits; options A and B need no compiler.
+the FIRST option that fits; option A needs no compiler.
 
 **A. Prebuilt bundle, CLI + engine (recommended).** One archive, nothing
-else to install. Detect OS and CPU, then download the matching
-`-with-engine` asset from the latest release
-(https://github.com/Chelik22/ObsCrawl/releases/latest):
+else to install. Detect OS and CPU, then download the matching asset from
+the latest release. Asset names carry no version, so these links always
+point at the newest release:
 
-| OS / CPU | Asset name pattern |
+| OS / CPU | Asset |
 |---|---|
-| Windows x64 | `obscrawl-<tag>-x86_64-pc-windows-msvc-with-engine.zip` |
-| Linux x64 | `obscrawl-<tag>-x86_64-unknown-linux-gnu-with-engine.tar.gz` |
-| macOS arm64 | `obscrawl-<tag>-aarch64-apple-darwin-with-engine.tar.gz` |
-| macOS x64 | `obscrawl-<tag>-x86_64-apple-darwin-with-engine.tar.gz` |
+| Windows x64 | `obscrawl-windows-x64.zip` |
+| Linux x64 | `obscrawl-linux-x64.tar.gz` |
+| Linux arm64 | `obscrawl-linux-arm64.tar.gz` |
+| macOS arm64 (Apple Silicon) | `obscrawl-macos-apple-silicon.tar.gz` |
+| macOS x64 (Intel) | `obscrawl-macos-intel.tar.gz` |
 
-With the GitHub CLI:
 ```bash
-gh release download -R Chelik22/ObsCrawl -p "*x86_64-unknown-linux-gnu-with-engine.tar.gz"
-tar xzf obscrawl-*-with-engine.tar.gz      # Windows: Expand-Archive <file>.zip
+curl -L -O https://github.com/Chelik22/ObsCrawl/releases/latest/download/obscrawl-linux-x64.tar.gz
+tar xzf obscrawl-linux-x64.tar.gz          # Windows: Expand-Archive obscrawl-windows-x64.zip
 ```
-Without it, take the asset URL from the release page and fetch it with
-`curl -L -o <file> <url>`. Verify against the `.sha256` file next to the
-asset. Unpack into a stable folder (for example `~/.local/share/obscrawl`
-or `%LOCALAPPDATA%\obscrawl`), keep all files together (obscrawl finds the
-engine in its own folder), and add that folder to the user's PATH or call
-the binary by full path. On macOS, if Gatekeeper blocks the binaries:
+Optionally verify against `SHA256SUMS` from the same release
+(`sha256sum -c SHA256SUMS --ignore-missing`). Unpack into a stable folder
+(for example `~/.local/share/obscrawl` or `%LOCALAPPDATA%\obscrawl`), keep
+all files together (obscrawl finds the engine in its own folder), and add
+that folder to the user's PATH or call the binary by full path. On macOS,
+if Gatekeeper blocks the binaries:
 `xattr -d com.apple.quarantine obscrawl obscura obscura-worker`.
 
-**B. Prebuilt CLI only.** Same release, asset without `-with-engine`.
-Use this when the Obscura engine is already installed (v0.2.8 or newer).
-obscrawl finds it via `--engine <path>`, the `OBSCURA_BIN` environment
-variable, its own folder, `/usr/local/bin` or `/usr/bin`, then `PATH`.
+**B. CLI only.** Use this when the Obscura engine is already installed
+(v0.2.8 or newer): `cargo install obscrawl` (Rust 1.80+). obscrawl finds
+the engine via `--engine <path>`, the `OBSCURA_BIN` environment variable,
+its own folder, `/usr/local/bin` or `/usr/bin`, then `PATH`.
 
 **C. Build from source** (Rust 1.80+, when the user wants to compile):
 ```bash
