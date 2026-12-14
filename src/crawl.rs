@@ -131,10 +131,15 @@ struct RobotsCache {
     scheme: String,
     user_agent: Option<String>,
     proxy: Option<String>,
-    cache: Mutex<HashMap<String, Arc<(Option<texting_robots::Robot>, Option<u64>)>>>,
+    cache: Mutex<HashMap<String, RobotsEntry>>,
 }
 
 const USER_AGENT: &str = "ObsCrawl";
+
+/// Parsed robots.txt plus its raw Crawl-delay (ms), cached per host.
+type RobotsEntry = Arc<(Option<texting_robots::Robot>, Option<u64>)>;
+/// One crawled page: (url, depth, markdown, content hash, next links, followed "next page").
+type PageResult = (String, usize, String, u64, Vec<String>, Option<String>);
 
 impl RobotsCache {
     fn new(
@@ -158,7 +163,7 @@ impl RobotsCache {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<(Option<texting_robots::Robot>, Option<u64>)>>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, RobotsEntry>> {
         // A poisoned lock still holds valid data; recover instead of
         // cascading a panic through every worker.
         self.cache.lock().unwrap_or_else(|p| p.into_inner())
@@ -300,6 +305,15 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
 
+    // url -> file name from the previous index.json in this out_dir, so a
+    // re-crawl rewrites a changed page in place and keeps pointing an
+    // unchanged page at the file that really holds it.
+    let prev_files: HashMap<String, String> = if opts.track_changes {
+        read_prev_files(&opts.out_dir.join("index.json"))
+    } else {
+        HashMap::new()
+    };
+
     let mut frontier: VecDeque<(String, usize)> = VecDeque::new();
     frontier.push_back((start_normalized.clone(), 0));
     let mut visited: HashSet<String> = HashSet::from([start_normalized.clone()]);
@@ -322,7 +336,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
             break;
         }
 
-        let results: Vec<Result<(String, usize, String, u64, Vec<String>, Option<String>)>> =
+        let results: Vec<Result<PageResult>> =
             thread::scope(|scope| {
                 let handles: Vec<_> = batch
                     .iter()
@@ -334,8 +348,7 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         let pacer = &pacer;
                         let sessions = &sessions;
                         let opts = &opts;
-                        let engine = engine;
-                        scope.spawn(move || -> Result<(String, usize, String, u64, Vec<String>, Option<String>)> {
+                        scope.spawn(move || -> Result<PageResult> {
                             let parsed = url::Url::parse(&url_str)?;
                             let verdict = robots.verdict(
                                 parsed.host_str().unwrap_or(""),
@@ -449,9 +462,23 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         Ok(parsed) => util::slugify(&parsed),
                         Err(_) => url_str.clone(),
                     };
+                    // The previous file for this URL, if it is still there.
+                    let prev_file = prev_files
+                        .get(&url_str)
+                        .filter(|f| opts.out_dir.join(f.as_str()).is_file())
+                        .cloned();
                     let unchanged = opts.track_changes
+                        && prev_file.is_some()
                         && prev_hashes.get(&url_str).copied() == Some(hash);
-                    if !unchanged {
+                    let file_name = if let Some(prev) = prev_file {
+                        if !unchanged {
+                            let file_path = opts.out_dir.join(&prev);
+                            std::fs::write(&file_path, &cleaned).with_context(|| {
+                                format!("writing {}", file_path.display())
+                            })?;
+                        }
+                        prev
+                    } else {
                         // claim_path creates the file exclusively: two
                         // workers of one batch can never share a name.
                         let file_path = util::claim_path(&opts.out_dir, &slug, "md")
@@ -461,8 +488,11 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
                         std::fs::write(&file_path, &cleaned).with_context(|| {
                             format!("writing {}", file_path.display())
                         })?;
-                    }
-                    let file_name = format!("{slug}.md");
+                        file_path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| format!("{slug}.md"))
+                    };
                     pages.push(PageRecord {
                         url: url_str.clone(),
                         file: file_name,
@@ -547,6 +577,35 @@ pub fn run(engine: &PathBuf, start_raw: &str, opts: &CrawlOptions) -> Result<()>
     Ok(())
 }
 
+/// url -> file from a previous index.json. Only plain file names are kept
+/// (no separators, no drive prefix, no `..`), so a tampered index cannot point writes
+/// outside the output directory.
+fn read_prev_files(index_path: &std::path::Path) -> HashMap<String, String> {
+    let Some(index) = std::fs::read_to_string(index_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    else {
+        return HashMap::new();
+    };
+    index["pages"]
+        .as_array()
+        .map(|pages| {
+            pages
+                .iter()
+                .filter_map(|p| {
+                    let url = p["url"].as_str()?;
+                    let file = p["file"].as_str()?;
+                    let plain = !file.is_empty()
+                        && !file.contains(['/', '\\', ':'])
+                        && file != ".."
+                        && file != ".";
+                    plain.then(|| (url.to_string(), file.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// UTC timestamp without pulling chrono: SystemTime -> seconds -> ISO via a
 /// manual civil-from-days conversion (valid for years 1970..9999).
 fn chrono_like_timestamp() -> String {
@@ -569,4 +628,35 @@ fn chrono_like_timestamp() -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if month <= 2 { y + 1 } else { y };
     format!("{year:04}-{month:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prev_files_keep_real_names_and_drop_unsafe_ones() {
+        let dir = std::env::temp_dir().join(format!("obscrawl-prev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let index = dir.join("index.json");
+        std::fs::write(
+            &index,
+            r#"{"pages":[
+                {"url":"https://a/x","file":"a-x-2.md"},
+                {"url":"https://a/up","file":"../evil.md"},
+                {"url":"https://a/win","file":"C:evil.md"},
+                {"url":"https://a/dot","file":".."}
+            ]}"#,
+        )
+        .unwrap();
+        let files = read_prev_files(&index);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(files.get("https://a/x").map(String::as_str), Some("a-x-2.md"));
+        assert_eq!(files.len(), 1, "unsafe names are dropped: {files:?}");
+    }
+
+    #[test]
+    fn missing_index_means_no_prev_files() {
+        assert!(read_prev_files(std::path::Path::new("no/such/index.json")).is_empty());
+    }
 }

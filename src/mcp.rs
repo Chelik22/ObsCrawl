@@ -54,7 +54,7 @@ pub fn handle_message(msg: &Value) -> Option<Value> {
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
 
     // Notifications (no id) never get a response, per JSON-RPC.
-    if !msg.get("id").is_some() {
+    if msg.get("id").is_none() {
         return None;
     }
 
@@ -241,6 +241,52 @@ fn tool_specs() -> Value {
                 },
                 "required": ["url", "actions"]
             }
+        },
+        {
+            "name": "pdf",
+            "description": "Render a URL to a browser-grade PDF (print backgrounds on) through a live engine session and return the file path.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string" },
+                    "output": { "type": "string", "description": "PDF path (default: temp file)" },
+                    "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
+                    "timezone": { "type": "string", "description": "IANA timezone for the page (OBSCURA_TIMEZONE; effective on Linux hosts)" },
+                    "timeout": { "type": "integer", "default": 45 },
+                    "stealth": { "type": "boolean", "default": false }
+                },
+                "required": ["url"]
+            }
+        },
+        {
+            "name": "llms",
+            "description": "Generate an llms.txt for a site: its URL map plus a title and one-line summary per page (heuristic, no LLM). Returns the text.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string" },
+                    "limit": { "type": "integer", "default": 20, "description": "Pages to summarize" },
+                    "user_agent": { "type": "string" },
+                    "proxy": { "type": "string", "description": "Proxy URL passed to the engine (http/socks5)" },
+                    "timezone": { "type": "string", "description": "IANA timezone for the page (OBSCURA_TIMEZONE; effective on Linux hosts)" },
+                    "timeout": { "type": "integer", "default": 45 },
+                    "stealth": { "type": "boolean", "default": false }
+                },
+                "required": ["url"]
+            }
+        },
+        {
+            "name": "pack",
+            "description": "Zip a crawl output directory (Markdown files + index.json) into one archive for RAG ingestion. Local files only, no network.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "dir": { "type": "string", "description": "Crawl output directory" },
+                    "output": { "type": "string", "description": "Zip path (default: <dir>.zip next to the directory)" }
+                },
+                "required": ["dir"]
+            }
         }
     ])
 }
@@ -278,9 +324,38 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
     // Validate the tool name before touching the engine: CI and headless
     // machines have no obscura binary, and "unknown tool" must be reported
     // as such there too.
-    const KNOWN: &[&str] = &["fetch", "scrape", "crawl", "map", "screenshot", "act"];
+    const KNOWN: &[&str] = &[
+        "fetch",
+        "scrape",
+        "crawl",
+        "map",
+        "screenshot",
+        "act",
+        "pdf",
+        "llms",
+        "pack",
+    ];
     if !KNOWN.contains(&name) {
         anyhow::bail!("unknown tool: {name}");
+    }
+    // `pack` is local file work: it needs no engine, so it runs before the
+    // engine lookup (and works on machines without obscura).
+    if name == "pack" {
+        let dir = PathBuf::from(arg_str(args, "dir").context("pack: dir is required")?);
+        reject_parent_dir(&dir, "pack: dir")?;
+        if !dir.is_dir() {
+            anyhow::bail!("pack: {} is not a directory", dir.display());
+        }
+        let out = match arg_str(args, "output") {
+            Some(p) => PathBuf::from(p),
+            None => dir.with_extension("zip"),
+        };
+        reject_parent_dir(&out, "pack: output")?;
+        let (files, bytes) = crate::pack::pack(&crate::pack::PackArgs {
+            dir: dir.clone(),
+            out: out.clone(),
+        })?;
+        return Ok(format!("packed {files} files ({bytes} bytes) into {}", out.display()));
     }
     let timeout = args
         .get("timeout")
@@ -491,7 +566,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
             let url = arg_str(args, "url").context("screenshot: url is required")?;
             let output = arg_str(args, "output")
                 .map(PathBuf::from)
-                .unwrap_or_else(default_png_path);
+                .unwrap_or_else(|| default_temp_path("png"));
             reject_parent_dir(&output, "screenshot: output")?;
             engine::screenshot(
                 &engine,
@@ -547,6 +622,47 @@ pub fn call_tool(name: &str, args: &Value) -> Result<String> {
                 timezone.as_deref(),
             )?;
             Ok(result)
+        }
+        "pdf" => {
+            let url = arg_str(args, "url").context("pdf: url is required")?;
+            let output = arg_str(args, "output")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| default_temp_path("pdf"));
+            reject_parent_dir(&output, "pdf: output")?;
+            let (bytes, pages) = crate::cdp::pdf_via_cdp(
+                &engine,
+                &url,
+                timeout,
+                stealth,
+                ua.as_deref(),
+                proxy.as_deref(),
+                timezone.as_deref(),
+            )?;
+            std::fs::write(&output, &bytes)
+                .with_context(|| format!("writing {}", output.display()))?;
+            Ok(format!(
+                "saved {} ({} bytes{})",
+                output.display(),
+                bytes.len(),
+                pages.map(|p| format!(", {p} pages")).unwrap_or_default()
+            ))
+        }
+        "llms" => {
+            let url = arg_str(args, "url").context("llms: url is required")?;
+            let (text, _) = crate::llms::build(
+                &engine,
+                &crate::llms::LlmsArgs {
+                    url,
+                    limit: arg_usize(args, "limit").unwrap_or(20),
+                    output: None,
+                    timeout_secs: timeout,
+                    stealth,
+                    user_agent: ua.clone(),
+                    proxy: proxy.clone(),
+                    timezone: timezone.clone(),
+                },
+            )?;
+            Ok(text)
         }
         other => anyhow::bail!("unknown tool: {other}"),
     }
@@ -606,12 +722,12 @@ fn run_act_tool(
     Ok(out)
 }
 
-fn default_png_path() -> PathBuf {
+fn default_temp_path(ext: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    std::env::temp_dir().join(format!("obscrawl-{nanos}.png"))
+    std::env::temp_dir().join(format!("obscrawl-{nanos}.{ext}"))
 }
 
 #[cfg(test)]
@@ -639,18 +755,18 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_exposes_six_tools() {
+    fn tools_list_exposes_all_tools() {
         let msg = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
         let resp = handle_message(&msg).expect("response");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(tools.len(), 6);
+        assert_eq!(tools.len(), 9);
         let names: Vec<_> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap_or_default())
             .collect();
         assert_eq!(
             names,
-            ["fetch", "scrape", "crawl", "map", "screenshot", "act"]
+            ["fetch", "scrape", "crawl", "map", "screenshot", "act", "pdf", "llms", "pack"]
         );
         for tool in tools {
             assert_eq!(tool["inputSchema"]["type"], "object", "valid schema shape");
@@ -669,6 +785,26 @@ mod tests {
             .as_str()
             .unwrap_or_default()
             .contains("unknown tool"));
+    }
+
+    #[test]
+    fn pack_tool_zips_a_directory_without_engine() {
+        let dir = std::env::temp_dir().join(format!("obscrawl-pack-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.md"), "# A").unwrap();
+        std::fs::write(dir.join("index.json"), "{}").unwrap();
+        let out = dir.with_extension("zip");
+        let text = call_tool("pack", &json!({ "dir": dir.to_string_lossy() })).unwrap();
+        assert!(text.contains("packed 2 files"), "{text}");
+        assert!(out.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn pack_tool_rejects_parent_dirs() {
+        let err = call_tool("pack", &json!({ "dir": "../outside" })).unwrap_err();
+        assert!(format!("{err}").contains("parent-directory"));
     }
 
     #[test]

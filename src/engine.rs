@@ -297,10 +297,18 @@ mod tests {
     }
 }
 
-/// Escalation policy for one page: plain fast-first, then stealth, then
-/// stealth with the adaptive settle. Returns the best dump and the level
-/// that produced it (0..=2), for logging. The proxy (user-supplied) rides
-/// on every attempt.
+/// Escalation policy for one page. Returns the best Markdown dump.
+///
+/// - Level 0: fast fetch right after `load`. A normal page stops here.
+/// - Block page (captcha, rate-limit stub, ...): stealth fast, then stealth
+///   with the adaptive settle.
+/// - Merely thin (short, no wall markers): the content may render after
+///   `load`, so retry once with the adaptive settle in the same mode. If
+///   it is still short and not a wall, the page is genuinely short (a login
+///   form, a stub article) and is returned as is: stealth would not help
+///   and only costs seconds.
+///
+/// The proxy (user-supplied) rides on every attempt.
 pub fn fetch_markdown_auto(
     engine: &PathBuf,
     url: &str,
@@ -312,7 +320,7 @@ pub fn fetch_markdown_auto(
     timezone: Option<&str>,
     storage_dir: Option<&std::path::Path>,
 ) -> Result<String> {
-    let attempt = |settle: Option<u64>, with_stealth: bool| {
+    run_ladder(url, stealth, |settle, with_stealth| {
         fetch_page(
             engine,
             url,
@@ -326,37 +334,123 @@ pub fn fetch_markdown_auto(
             timezone,
             storage_dir,
         )
-    };
+    })
+}
 
-    // Level 0: plain fast-first (or plain adaptive when stealth was asked
-    // up front). Fast pages finish here.
+/// The ladder itself, with the engine call injected so tests can count
+/// attempts. `attempt(settle, stealth)`: `Some(0)` = fast, `None` = adaptive.
+fn run_ladder<F>(url: &str, stealth: bool, mut attempt: F) -> Result<String>
+where
+    F: FnMut(Option<u64>, bool) -> Result<String>,
+{
     let l0 = attempt(Some(0), stealth)?;
     if !is_thin_markdown(&l0) && !is_block_page(&l0) {
         return Ok(l0);
     }
-    let thin_or_wall = |s: &str| is_thin_markdown(s) || is_block_page(s);
 
-    // Level 1: stealth, still fast. Skipped when stealth was already on
-    // (it would be an identical call).
+    if !is_block_page(&l0) {
+        // Thin but no wall: give late-rendering content a chance.
+        let settled = attempt(None, stealth)?;
+        if !is_thin_markdown(&settled) && !is_block_page(&settled) {
+            eprintln!("[fetch] {url}: adaptive settle filled the page");
+            return Ok(settled);
+        }
+        if !is_block_page(&settled) {
+            // Genuinely short page: keep the longer of the two dumps.
+            return Ok(if settled.trim().len() >= l0.trim().len() {
+                settled
+            } else {
+                l0
+            });
+        }
+        // The settle surfaced a wall: fall through to stealth below.
+    }
+
+    // A wall was seen. Stealth fast first (skipped when already stealth:
+    // it would repeat the call), then stealth with the adaptive settle.
+    let wall = |s: &str| is_thin_markdown(s) || is_block_page(s);
     if !stealth {
         let l1 = attempt(Some(0), true)?;
-        if !thin_or_wall(&l1) {
-            eprintln!("[fetch] {url}: level 1 (stealth) succeeded");
+        if !wall(&l1) {
+            eprintln!("[fetch] {url}: stealth got past the wall");
             return Ok(l1);
         }
     }
-
-    // Level 2: stealth + adaptive settle (up to 5 s). This is the last
-    // attempt; whatever comes back is what the caller gets.
     let l2 = attempt(None, true)?;
-    if thin_or_wall(&l2) {
-        eprintln!(
-            "[fetch] {url}: all escalation levels exhausted (thin dump or block page)"
-        );
+    if wall(&l2) {
+        eprintln!("[fetch] {url}: all escalation levels exhausted (thin dump or block page)");
     } else {
-        eprintln!("[fetch] {url}: level 2 (stealth + adaptive settle) succeeded");
+        eprintln!("[fetch] {url}: stealth + adaptive settle got past the wall");
     }
     Ok(l2)
+}
+
+#[cfg(test)]
+mod ladder_tests {
+    use super::*;
+
+    fn long_page() -> String {
+        "Real article content. ".repeat(80)
+    }
+
+    #[test]
+    fn normal_page_takes_one_attempt() {
+        let mut calls = Vec::new();
+        let out = run_ladder("u", false, |settle, st| {
+            calls.push((settle, st));
+            Ok(long_page())
+        })
+        .unwrap();
+        assert_eq!(calls, vec![(Some(0), false)]);
+        assert!(!is_thin_markdown(&out));
+    }
+
+    #[test]
+    fn short_page_without_wall_never_goes_stealth() {
+        let mut calls = Vec::new();
+        let out = run_ladder("u", false, |settle, st| {
+            calls.push((settle, st));
+            Ok("# Login\n\nUsername Password".to_string())
+        })
+        .unwrap();
+        assert_eq!(calls, vec![(Some(0), false), (None, false)]);
+        assert!(out.contains("Login"));
+    }
+
+    #[test]
+    fn late_rendering_page_is_filled_by_settle() {
+        let mut calls = Vec::new();
+        let out = run_ladder("u", false, |settle, st| {
+            calls.push((settle, st));
+            Ok(if settle.is_none() { long_page() } else { "Loading...".into() })
+        })
+        .unwrap();
+        assert_eq!(calls, vec![(Some(0), false), (None, false)]);
+        assert!(!is_thin_markdown(&out));
+    }
+
+    #[test]
+    fn wall_escalates_to_stealth() {
+        let mut calls = Vec::new();
+        let out = run_ladder("u", false, |settle, st| {
+            calls.push((settle, st));
+            Ok(if st { long_page() } else { "Just a moment... checking your browser".into() })
+        })
+        .unwrap();
+        assert_eq!(calls, vec![(Some(0), false), (Some(0), true)]);
+        assert!(!is_block_page(&out));
+    }
+
+    #[test]
+    fn stubborn_wall_uses_all_levels() {
+        let mut calls = 0;
+        run_ladder("u", false, |_, _| {
+            calls += 1;
+            Ok("captcha".to_string())
+        })
+        .unwrap();
+        assert_eq!(calls, 3);
+    }
 }
 
 /// `obscura fetch <url> --eval <expr>` for command-level eval access.

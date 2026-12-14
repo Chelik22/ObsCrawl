@@ -69,7 +69,7 @@ fn sanitize_segment(seg: &str) -> String {
 /// Create `dir/base.ext`, `dir/base-2.ext`, ... exclusively and return the
 /// claimed path. The file is created empty as the claim itself: two threads
 /// racing for the same slug are guaranteed different files (no TOCTOU).
-pub fn claim_path(dir: &PathBuf, base: &str, ext: &str) -> anyhow::Result<PathBuf> {
+pub fn claim_path(dir: &std::path::Path, base: &str, ext: &str) -> anyhow::Result<PathBuf> {
     let mut n = 1u64;
     loop {
         let candidate = if n == 1 {
@@ -94,7 +94,7 @@ pub fn claim_path(dir: &PathBuf, base: &str, ext: &str) -> anyhow::Result<PathBu
 
 /// First free path `dir/base.ext`, `dir/base-2.ext`, ... (unclaimed callers).
 #[allow(dead_code)]
-pub fn unique_path(dir: &PathBuf, base: &str, ext: &str) -> PathBuf {
+pub fn unique_path(dir: &std::path::Path, base: &str, ext: &str) -> PathBuf {
     let mut candidate = dir.join(format!("{base}.{ext}"));
     let mut n = 2;
     while candidate.exists() {
@@ -302,10 +302,10 @@ pub fn extract_social_links(text: &str, base: &url::Url) -> Vec<String> {
             .ok()
             .and_then(|u| u.host_str().map(str::to_string))
             .unwrap_or_default();
-        if SOCIAL_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))) {
-            if seen.insert(raw.clone()) {
-                out.push(raw);
-            }
+        if SOCIAL_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+            && seen.insert(raw.clone())
+        {
+            out.push(raw);
         }
     }
     out

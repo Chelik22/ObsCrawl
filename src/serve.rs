@@ -115,10 +115,9 @@ pub fn run(args: &ServeArgs) -> Result<()> {
     let mut handles = Vec::new();
     for _ in 0..workers {
         let server = Arc::clone(&server);
-        handles.push(thread::spawn(move || loop {
-            match server.recv() {
-                Ok(request) => serve_request(request),
-                Err(_) => break,
+        handles.push(thread::spawn(move || {
+            while let Ok(request) = server.recv() {
+                serve_request(request);
             }
         }));
     }

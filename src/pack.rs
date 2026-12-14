@@ -29,7 +29,8 @@ fn collect_files(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) {
     }
 }
 
-pub fn run(args: &PackArgs) -> Result<()> {
+/// Zip the directory. Returns (files, bytes).
+pub fn pack(args: &PackArgs) -> Result<(usize, u64)> {
     let mut files = Vec::new();
     collect_files(&args.dir, "", &mut files);
     files.sort_by(|a, b| a.1.cmp(&b.1));
@@ -52,6 +53,14 @@ pub fn run(args: &PackArgs) -> Result<()> {
         total += bytes.len() as u64;
     }
     writer.finish().context("finishing zip")?;
+    Ok((count, total))
+}
+
+pub fn run(args: &PackArgs) -> Result<()> {
+    if !args.dir.is_dir() {
+        anyhow::bail!("pack: {} is not a directory", args.dir.display());
+    }
+    let (count, total) = pack(args)?;
     eprintln!("packed {count} files, {total} bytes into {}", args.out.display());
     Ok(())
 }
