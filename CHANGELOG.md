@@ -6,7 +6,10 @@ behind this file)
 All notable changes to ObsCrawl are documented here.
 Format follows Keep a Changelog; versions follow SemVer.
 
-## Unreleased
+## 0.9.2 — 2026-12-14
+
+Simpler downloads (one archive per platform, Linux ARM added), a re-crawl
+index fix, and MCP pdf/llms/pack.
 
 ### Added
 

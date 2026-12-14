@@ -1,6 +1,6 @@
 [package]
 name = "obscrawl"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2021"
 rust-version = "1.80"
 description = "Turn websites into clean Markdown for LLMs, locally, without Chromium: crawl, map, PDF and an MCP server on the Obscura engine"
